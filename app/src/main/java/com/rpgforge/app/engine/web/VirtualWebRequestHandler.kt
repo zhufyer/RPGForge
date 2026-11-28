@@ -185,7 +185,13 @@ class VirtualWebRequestHandler(
     }
 
     private fun assetScriptResponse(assetPath: String): WebResourceResponse {
-        val bytes = context.assets.open(assetPath).use { it.readBytes() }
+        val fileName = assetPath.substringAfterLast('/')
+        val moduleOverride = File(context.filesDir, "rf_modules/rpgmaker/$fileName")
+        val bytes = if (moduleOverride.isFile && moduleOverride.length() > 0L) {
+            moduleOverride.readBytes()
+        } else {
+            context.assets.open(assetPath).use { it.readBytes() }
+        }
         val headers = baseHeaders + mapOf("Content-Length" to bytes.size.toString())
         return WebResourceResponse(
             "application/javascript",

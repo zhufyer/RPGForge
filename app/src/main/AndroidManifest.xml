@@ -7,19 +7,9 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
-
-    <!-- Android 11+ Package Visibility for RPGForge Ren'Py 7 & 8 Companion Plugins -->
-    <queries>
-        <package android:name="com.rpgforge.plugin.renpy8" />
-        <package android:name="com.rpgforge.plugin.renpy7" />
-        <package android:name="cyou.joiplay.renpy" />
-        <package android:name="cyou.joiplay.runtime.renpy.v8d3d4" />
-        <package android:name="cyou.joiplay.runtime.renpy.v8d2d3" />
-        <package android:name="cyou.joiplay.runtime.renpy.v8d2d1" />
-        <package android:name="cyou.joiplay.runtime.renpy.v7d7d1" />
-    </queries>
 
     <application
         android:name=".RpgForgeApplication"
@@ -33,7 +23,6 @@
         android:theme="@style/Theme.RPGForge"
         tools:targetApi="35">
 
-        <!-- Main Library & Configuration Process -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -46,7 +35,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Isolated Process 1: RPG Maker MV & MZ WebRuntime Engine -->
         <activity
             android:name=".engine.web.WebRuntimeActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|smallestScreenSize"
@@ -56,7 +44,6 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.RPGForge.Game" />
 
-        <!-- Isolated Process 2: RPG Maker XP / VX / VX Ace Native mkxp-z Engine -->
         <activity
             android:name=".engine.rgss.RgssPlayerActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|smallestScreenSize"
@@ -66,7 +53,6 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.RPGForge.Game" />
 
-        <!-- Isolated Process 3: RPG Maker 2000 / 2003 Native EasyRPG Engine -->
         <activity
             android:name=".engine.easyrpg.EasyRpgPlayerActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|smallestScreenSize"
@@ -76,15 +62,25 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.RPGForge.Game" />
 
-        <!-- Isolated Process 4: Ren'Py 7 & 8 Plugin Bridge & Launcher -->
         <activity
-            android:name=".engine.renpy.RenpyLauncherActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|smallestScreenSize"
+            android:name=".engine.renpy.Renpy8EngineActivity"
+            android:alwaysRetainTaskState="true"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
             android:exported="false"
             android:hardwareAccelerated="true"
-            android:process=":engine_renpy"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.RPGForge" />
+            android:process=":engine_renpy8"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.RPGForge.Game" />
+
+        <activity
+            android:name=".engine.renpy.Renpy7EngineActivity"
+            android:alwaysRetainTaskState="true"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:process=":engine_renpy7"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.RPGForge.Game" />
 
     </application>
 </manifest>

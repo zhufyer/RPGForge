@@ -9,10 +9,28 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,8 +40,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -32,24 +57,40 @@ import com.rpgforge.app.core.model.EngineType
 import com.rpgforge.app.core.model.GameEntry
 import com.rpgforge.app.core.model.LibrarySortMode
 import com.rpgforge.app.core.storage.AppPreferences
+import com.rpgforge.app.core.storage.EngineModuleId
 import com.rpgforge.app.core.storage.GameRepository
+import com.rpgforge.app.core.storage.ModuleInstallPhase
+import com.rpgforge.app.core.storage.ModuleManager
 import com.rpgforge.app.core.storage.RtpPackageStatus
 import com.rpgforge.app.core.storage.SafPathResolver
 import com.rpgforge.app.core.storage.SettingsStore
 import com.rpgforge.app.core.storage.ShortcutHelper
 import com.rpgforge.app.engine.easyrpg.EasyRpgPlayerActivity
 import com.rpgforge.app.engine.renpy.RenpyLaunchOptions
-import com.rpgforge.app.engine.renpy.RenpyLauncherActivity
+import com.rpgforge.app.engine.renpy.RenpyRuntimeBridge
 import com.rpgforge.app.engine.rgss.RgssPlayerActivity
 import com.rpgforge.app.engine.web.WebRuntimeActivity
+import com.rpgforge.app.ui.components.ModuleAutoInstallDialog
+import com.rpgforge.app.ui.components.RpgForgeSplashOverlay
 import com.rpgforge.app.ui.screens.LibraryScreen
+import com.rpgforge.app.ui.screens.ModulesScreen
 import com.rpgforge.app.ui.screens.PendingManualPick
 import com.rpgforge.app.ui.screens.SettingsScreen
 import com.rpgforge.app.ui.screens.StorageBrowseMode
 import com.rpgforge.app.ui.screens.StorageBrowserDialog
 import com.rpgforge.app.ui.theme.AmoledBackground
+import com.rpgforge.app.ui.theme.ForgeEmerald
+import com.rpgforge.app.ui.theme.M3OnSurfaceVariant
+import com.rpgforge.app.ui.theme.M3OutlineVariant
+import com.rpgforge.app.ui.theme.SurfaceContainerLowest
 import kotlinx.coroutines.launch
 import java.io.File
+
+private enum class RootTab(val label: String, val icon: ImageVector) {
+    LIBRARY("Library", Icons.Rounded.GridView),
+    MODULES("Modules", Icons.Rounded.Extension),
+    SETTINGS("Settings", Icons.Rounded.Tune)
+}
 
 @Composable
 fun RpgForgeApp(
@@ -64,121 +105,101 @@ fun RpgForgeApp(
 
     val games by repo.observeGamesByRecent().collectAsState(initial = emptyList())
     val prefs by settingsStore.preferencesFlow.collectAsState(initial = AppPreferences())
+    val moduleStates by ModuleManager.states.collectAsState()
 
-    var showSettings by remember { mutableStateOf(false) }
+    var showSplash by remember { mutableStateOf(shortcutLaunchGameId == null) }
+    var activeTab by remember { mutableStateOf(RootTab.LIBRARY) }
     var sortMode by remember { mutableStateOf(LibrarySortMode.RECENT) }
-    var selectedFilter by remember { mutableStateOf<EngineType?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var hasStoragePerm by remember { mutableStateOf(SafPathResolver.hasFullStorageAccess(context)) }
     var pendingScanResults by remember { mutableStateOf<List<DetectedGame>?>(null) }
     var pendingManualPick by remember { mutableStateOf<PendingManualPick?>(null) }
     var activeBrowserMode by remember { mutableStateOf<StorageBrowseMode?>(null) }
+    var pendingAutoInstallLaunch by remember { mutableStateOf<GameEntry?>(null) }
 
-    // Callback target for Android image picker (picking a custom game icon)
     var iconPickCallback by remember { mutableStateOf<((String) -> Unit)?>(null) }
-
     var rtpStatuses by remember { mutableStateOf<List<RtpPackageStatus>>(emptyList()) }
     var pendingRtpId by remember { mutableStateOf<String?>(null) }
 
-    // Launch game immediately if opened via a Home Screen Shortcut
+    fun requestSmartLaunch(game: GameEntry) {
+        val required = game.engineType.requiredModule
+        if (ModuleManager.isInstalled(context, required)) {
+            scope.launch { repo.recordSession(game.id, 60) }
+            launchGameActivity(context, game, prefs)
+        } else {
+            pendingAutoInstallLaunch = game
+        }
+    }
+
+    LaunchedEffect(Unit) { ModuleManager.refreshAll(context) }
+
     LaunchedEffect(shortcutLaunchGameId) {
         val targetId = shortcutLaunchGameId ?: return@LaunchedEffect
         onShortcutLaunchConsumed()
         val game = repo.getGame(targetId)
-        if (game != null) {
-            repo.recordSession(game.id, 60)
-            launchGameActivity(context, game, prefs)
-        } else {
-            statusBanner = "Shortcut game was not found in library."
-        }
+        if (game != null) requestSmartLaunch(game)
+        else statusBanner = "Shortcut game was not found in library."
     }
 
-    // Refresh storage permission status whenever user returns from Android Settings
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasStoragePerm = SafPathResolver.hasFullStorageAccess(context)
+                ModuleManager.refreshAll(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Load RTP package statuses whenever user enters hierarchical Settings -> Engines
-    LaunchedEffect(showSettings) {
-        if (showSettings) {
-            rtpStatuses = repo.getRtpStatuses()
-        }
+    LaunchedEffect(activeTab) {
+        if (activeTab == RootTab.SETTINGS) rtpStatuses = repo.getRtpStatuses()
     }
 
-    // One-time PE (.exe) & .ico icon backfill for existing library games missing an icon
     LaunchedEffect(games.size, hasStoragePerm) {
-        if (hasStoragePerm && games.isNotEmpty()) {
-            repo.backfillMissingIconsOnce(games)
-        }
+        if (hasStoragePerm && games.isNotEmpty()) repo.backfillMissingIconsOnce(games)
     }
 
-    // Image picker for custom game icon
-    val customIconPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
+    val customIconPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         val cb = iconPickCallback
         iconPickCallback = null
         if (uri != null && cb != null) {
             scope.launch {
                 val savedPath = repo.copyCustomIconFromUri(uri)
-                if (savedPath != null) {
-                    cb(savedPath)
-                } else {
-                    statusBanner = "Could not load selected icon image."
-                }
+                if (savedPath != null) cb(savedPath)
+                else statusBanner = "Could not load selected icon image."
             }
         }
     }
 
-    // 1. Visual Folder Picker -> Scan ALL RPG Maker games recursively
-    val folderScanAllPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { treeUri: Uri? ->
+    val folderScanAllPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri: Uri? ->
         if (treeUri != null) {
             val resolvedPath = SafPathResolver.resolveTreeUriToPath(treeUri)
             if (resolvedPath == null) {
                 statusBanner = "Could not resolve selected folder path."
                 return@rememberLauncherForActivityResult
             }
-            statusBanner = "Scanning all subfolders in ${File(resolvedPath).name}..."
+            statusBanner = "Scanning subfolders in ${File(resolvedPath).name}…"
             scope.launch {
                 val res = repo.scanAllInFolder(resolvedPath)
                 res.fold(
                     onSuccess = { list ->
                         if (list.isEmpty()) {
-                            statusBanner = "No standard RPG Maker projects detected in ${File(resolvedPath).name}. Set name & icon manually."
-                            pendingManualPick = PendingManualPick(
-                                rootPath = resolvedPath,
-                                entryFile = resolvedPath,
-                                suggestedTitle = "",
-                                titleAutoDetected = false,
-                                suggestedEngine = EngineType.RMMZ,
-                                detectedIconPath = null
-                            )
+                            statusBanner = "No RPG Maker or Ren'Py projects detected in ${File(resolvedPath).name}. Add manually:"
+                            pendingManualPick = PendingManualPick(resolvedPath, resolvedPath, "", false, EngineType.RMMZ, null)
                         } else {
                             statusBanner = "Found ${list.size} game(s) in ${File(resolvedPath).name}"
                             pendingScanResults = list
                         }
                     },
-                    onFailure = {
-                        statusBanner = "Scan failed: ${it.message}"
-                    }
+                    onFailure = { statusBanner = "Scan failed: ${it.message}" }
                 )
             }
         }
     }
 
-    // 2. Visual Folder Picker -> Direct Single Game Folder
-    val folderDirectPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { treeUri: Uri? ->
+    val folderDirectPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri: Uri? ->
         if (treeUri != null) {
             val resolvedPath = SafPathResolver.resolveTreeUriToPath(treeUri)
             if (resolvedPath == null) {
@@ -199,14 +220,11 @@ fun RpgForgeApp(
         }
     }
 
-    // 3. Direct Game File Picker (index.html, Game.exe, Game.ini, RPG_RT.ldb, etc.)
-    val fileDirectPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { docUri: Uri? ->
+    val fileDirectPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { docUri: Uri? ->
         if (docUri != null) {
             val resolvedFile = SafPathResolver.resolveDocumentUriToPath(docUri)
             if (resolvedFile == null) {
-                statusBanner = "Could not resolve file path. Try picking its folder directly."
+                statusBanner = "Could not resolve file path. Try selecting its folder directly."
                 return@rememberLauncherForActivityResult
             }
             scope.launch {
@@ -225,12 +243,9 @@ fun RpgForgeApp(
         }
     }
 
-    // 4. ZIP Archive Importer
-    val zipGamePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
+    val zipGamePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
-            statusBanner = "Extracting & scanning ZIP archive..."
+            statusBanner = "Extracting & scanning ZIP archive…"
             scope.launch {
                 val res = repo.importFromZipUri(uri, "imported_${System.currentTimeMillis()}.zip")
                 statusBanner = res.fold(
@@ -241,9 +256,7 @@ fun RpgForgeApp(
         }
     }
 
-    val zipRtpPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
+    val zipRtpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         val rtpId = pendingRtpId ?: return@rememberLauncherForActivityResult
         if (uri != null) {
             scope.launch {
@@ -253,166 +266,151 @@ fun RpgForgeApp(
         }
     }
 
-    // Clean full-screen pure AMOLED root: single statusBarsPadding() + navigationBarsPadding()
-    // ZERO bottom navigation bar, ZERO duplicated top inset gap!
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AmoledBackground)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        if (showSettings) {
-            SettingsScreen(
-                prefs = prefs,
-                rtpPackages = rtpStatuses,
-                hasStoragePermission = hasStoragePerm,
-                gameCount = games.size,
-                onTogglePreference = { key, value ->
-                    scope.launch { settingsStore.updateBoolean(key, value) }
-                },
-                onViewModeChange = { mode ->
-                    scope.launch { settingsStore.setViewMode(mode) }
-                },
-                onRenpyRendererChange = { renderer ->
-                    scope.launch { settingsStore.setRenpyRenderer(renderer) }
-                },
-                onImportRtp = { rtpId ->
-                    pendingRtpId = rtpId
-                    zipRtpPicker.launch(arrayOf("application/zip", "application/octet-stream"))
-                },
-                onRequestStoragePermission = {
-                    context.startActivity(SafPathResolver.createAllFilesPermissionIntent(context))
-                },
-                onCloseToLibrary = { showSettings = false }
-            )
-        } else {
-            LibraryScreen(
-                games = games,
-                viewMode = prefs.viewMode,
-                sortMode = sortMode,
-                selectedFilter = selectedFilter,
-                searchQuery = searchQuery,
-                statusBanner = statusBanner,
-                hasStoragePermission = hasStoragePerm,
-                pendingScanResults = pendingScanResults,
-                pendingManualPick = pendingManualPick,
-                resolveDeletableFolderPath = { game -> repo.resolveDeletableFolder(game).absolutePath },
-                onRequestStoragePermission = {
-                    context.startActivity(SafPathResolver.createAllFilesPermissionIntent(context))
-                },
-                onViewModeChange = { mode -> scope.launch { settingsStore.setViewMode(mode) } },
-                onToggleSort = {
-                    sortMode = if (sortMode == LibrarySortMode.RECENT) LibrarySortMode.NAME_ASC else LibrarySortMode.RECENT
-                },
-                onSelectFilter = { selectedFilter = it },
-                onSearchChange = { searchQuery = it },
-                onLaunchGame = { game ->
-                    scope.launch { repo.recordSession(game.id, 60) }
-                    launchGameActivity(context, game, prefs)
-                },
-                onUpdateGame = { updated ->
-                    scope.launch {
-                        repo.updateGame(updated)
-                        statusBanner = "Updated \"${updated.title}\""
-                    }
-                },
-                onDeleteGame = { game, deleteFiles ->
-                    scope.launch {
-                        val res = repo.deleteGame(game, deleteFiles)
-                        statusBanner = if (deleteFiles) {
-                            res.fold(
-                                onSuccess = { deleted ->
-                                    if (deleted) "Deleted \"${game.title}\" and its folder from storage"
-                                    else "Removed \"${game.title}\" (folder could not be fully deleted)"
-                                },
-                                onFailure = { "Removed from library, folder delete error: ${it.message}" }
-                            )
-                        } else {
-                            "Removed \"${game.title}\" from library"
-                        }
-                    }
-                },
-                onCreateShortcut = { game ->
-                    val res = ShortcutHelper.pinGameShortcut(context, game)
-                    statusBanner = res.fold(
-                        onSuccess = { it },
-                        onFailure = { "Shortcut failed: ${it.message}" }
+    val installedModulesCount = EngineModuleId.entries.count { moduleStates[it] is ModuleInstallPhase.Installed }
+
+    Box(modifier = Modifier.fillMaxSize().background(AmoledBackground)) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Box(modifier = Modifier.weight(1f)) {
+                when (activeTab) {
+                    RootTab.LIBRARY -> LibraryScreen(
+                        games = games,
+                        viewMode = prefs.viewMode,
+                        sortMode = sortMode,
+                        searchQuery = searchQuery,
+                        statusBanner = statusBanner,
+                        hasStoragePermission = hasStoragePerm,
+                        moduleStates = moduleStates,
+                        pendingScanResults = pendingScanResults,
+                        pendingManualPick = pendingManualPick,
+                        resolveDeletableFolderPath = { game -> repo.resolveDeletableFolder(game).absolutePath },
+                        onRequestStoragePermission = { context.startActivity(SafPathResolver.createAllFilesPermissionIntent(context)) },
+                        onViewModeChange = { mode -> scope.launch { settingsStore.setViewMode(mode) } },
+                        onToggleSort = { sortMode = if (sortMode == LibrarySortMode.RECENT) LibrarySortMode.NAME_ASC else LibrarySortMode.RECENT },
+                        onSearchChange = { searchQuery = it },
+                        onLaunchGame = { game -> requestSmartLaunch(game) },
+                        onUpdateGame = { updated ->
+                            scope.launch { repo.updateGame(updated); statusBanner = "Updated \"${updated.title}\"" }
+                        },
+                        onDeleteGame = { game, deleteFiles ->
+                            scope.launch {
+                                val res = repo.deleteGame(game, deleteFiles)
+                                statusBanner = if (deleteFiles) {
+                                    res.fold(
+                                        onSuccess = { deleted -> if (deleted) "Deleted \"${game.title}\" and its folder" else "Removed \"${game.title}\" (some files could not be deleted)" },
+                                        onFailure = { "Removed from library, folder delete error: ${it.message}" }
+                                    )
+                                } else "Removed \"${game.title}\" from library"
+                            }
+                        },
+                        onCreateShortcut = { game ->
+                            val res = ShortcutHelper.pinGameShortcut(context, game)
+                            statusBanner = res.fold(onSuccess = { it }, onFailure = { "Shortcut failed: ${it.message}" })
+                        },
+                        onOpenGameFolder = { game ->
+                            val folder = repo.resolveDeletableFolder(game)
+                            val opened = openFolderInFileManager(context, folder)
+                            statusBanner = if (opened) "Opened folder: ${folder.name}"
+                            else { copyToClipboard(context, folder.absolutePath); "Copied folder path: ${folder.absolutePath}" }
+                        },
+                        onPickCustomIcon = { onPicked -> iconPickCallback = onPicked; customIconPicker.launch("image/*") },
+                        onPickFolderScanAll = { if (hasStoragePerm) activeBrowserMode = StorageBrowseMode.SCAN_FOLDER else folderScanAllPicker.launch(null) },
+                        onPickFolderDirectManual = { if (hasStoragePerm) activeBrowserMode = StorageBrowseMode.PICK_SINGLE_FOLDER else folderDirectPicker.launch(null) },
+                        onPickFileDirect = { if (hasStoragePerm) activeBrowserMode = StorageBrowseMode.PICK_GAME_FILE else fileDirectPicker.launch(arrayOf("*/*")) },
+                        onPickZip = { zipGamePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        onConfirmScanSelection = { chosen ->
+                            pendingScanResults = null
+                            scope.launch { val added = repo.registerDetectedGames(chosen); statusBanner = "Added $added new game(s) to library" }
+                        },
+                        onDismissScanSelection = { pendingScanResults = null },
+                        onConfirmManualPick = { title, rootPath, entryFile, engine, iconPath ->
+                            pendingManualPick = null
+                            scope.launch {
+                                val res = repo.registerManualGame(title, rootPath, entryFile, engine, iconPath)
+                                statusBanner = res.fold(onSuccess = { "Added ${it.title} (${it.engineType.coreName})" }, onFailure = { "Error: ${it.message}" })
+                            }
+                        },
+                        onDismissManualPick = { pendingManualPick = null },
+                        onStatusMessage = { statusBanner = it },
+                        onOpenModulesTab = { activeTab = RootTab.MODULES }
                     )
-                },
-                onOpenGameFolder = { game ->
-                    val folder = repo.resolveDeletableFolder(game)
-                    val opened = openFolderInFileManager(context, folder)
-                    statusBanner = if (opened) {
-                        "Opened folder: ${folder.name}"
-                    } else {
-                        copyToClipboard(context, folder.absolutePath)
-                        "Copied folder path: ${folder.absolutePath}"
+
+                    RootTab.MODULES -> ModulesScreen(onStatusMessage = { statusBanner = it })
+
+                    RootTab.SETTINGS -> SettingsScreen(
+                        prefs = prefs,
+                        rtpPackages = rtpStatuses,
+                        hasStoragePermission = hasStoragePerm,
+                        gameCount = games.size,
+                        installedModuleCount = installedModulesCount,
+                        onTogglePreference = { key, value -> scope.launch { settingsStore.updateBoolean(key, value) } },
+                        onViewModeChange = { mode -> scope.launch { settingsStore.setViewMode(mode) } },
+                        onRenpyRendererChange = { renderer -> scope.launch { settingsStore.setRenpyRenderer(renderer) } },
+                        onImportRtp = { rtpId -> pendingRtpId = rtpId; zipRtpPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        onRequestStoragePermission = { context.startActivity(SafPathResolver.createAllFilesPermissionIntent(context)) },
+                        onOpenModulesTab = { activeTab = RootTab.MODULES }
+                    )
+                }
+            }
+
+            HorizontalDivider(color = M3OutlineVariant, thickness = 1.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().height(60.dp).background(SurfaceContainerLowest).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RootTab.entries.forEach { tab ->
+                    val selected = activeTab == tab
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { activeTab = tab }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box {
+                            Icon(tab.icon, tab.label, tint = if (selected) Color.White else M3OnSurfaceVariant, modifier = Modifier.size(23.dp))
+                            if (tab == RootTab.MODULES && installedModulesCount > 0) {
+                                Box(modifier = Modifier.align(Alignment.TopEnd).size(7.dp).clip(CircleShape).background(ForgeEmerald))
+                            }
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(tab.label, color = if (selected) Color.White else M3OnSurfaceVariant, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                    }
+                }
+            }
+        }
+
+        pendingAutoInstallLaunch?.let { game ->
+            ModuleAutoInstallDialog(
+                game = game,
+                module = game.engineType.requiredModule,
+                onReadyToLaunch = {
+                    val target = pendingAutoInstallLaunch
+                    pendingAutoInstallLaunch = null
+                    if (target != null) {
+                        scope.launch { repo.recordSession(target.id, 60) }
+                        launchGameActivity(context, target, prefs)
                     }
                 },
-                onPickCustomIcon = { onPicked ->
-                    iconPickCallback = onPicked
-                    customIconPicker.launch("image/*")
-                },
-                onPickFolderScanAll = {
-                    if (hasStoragePerm) activeBrowserMode = StorageBrowseMode.SCAN_FOLDER
-                    else folderScanAllPicker.launch(null)
-                },
-                onPickFolderDirectManual = {
-                    if (hasStoragePerm) activeBrowserMode = StorageBrowseMode.PICK_SINGLE_FOLDER
-                    else folderDirectPicker.launch(null)
-                },
-                onPickFileDirect = {
-                    if (hasStoragePerm) activeBrowserMode = StorageBrowseMode.PICK_GAME_FILE
-                    else fileDirectPicker.launch(arrayOf("*/*"))
-                },
-                onPickZip = { zipGamePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
-                onConfirmScanSelection = { chosen ->
-                    pendingScanResults = null
-                    scope.launch {
-                        val added = repo.registerDetectedGames(chosen)
-                        statusBanner = "Added $added new game(s) to library"
-                    }
-                },
-                onDismissScanSelection = { pendingScanResults = null },
-                onConfirmManualPick = { title, rootPath, entryFile, engine, iconPath ->
-                    pendingManualPick = null
-                    scope.launch {
-                        val res = repo.registerManualGame(title, rootPath, entryFile, engine, iconPath)
-                        statusBanner = res.fold(
-                            onSuccess = { "Added ${it.title} (${it.engineType.shortLabel})" },
-                            onFailure = { "Error: ${it.message}" }
-                        )
-                    }
-                },
-                onDismissManualPick = { pendingManualPick = null },
-                onStatusMessage = { statusBanner = it },
-                onOpenSettings = { showSettings = true }
+                onDismiss = { pendingAutoInstallLaunch = null }
             )
         }
 
-        // Smart In-App RPG Storage Browser with highlighted Gamepad-Folder icons
         activeBrowserMode?.let { browseMode ->
             StorageBrowserDialog(
                 mode = browseMode,
                 onSelectFolder = { chosenDir ->
                     activeBrowserMode = null
                     if (browseMode == StorageBrowseMode.SCAN_FOLDER) {
-                        statusBanner = "Scanning all subfolders in ${chosenDir.name}..."
+                        statusBanner = "Scanning subfolders in ${chosenDir.name}…"
                         scope.launch {
                             val res = repo.scanAllInFolder(chosenDir.absolutePath)
                             res.fold(
                                 onSuccess = { list ->
                                     if (list.isEmpty()) {
-                                        statusBanner = "No standard RPG Maker projects found in ${chosenDir.name}. Add manually:"
-                                        pendingManualPick = PendingManualPick(
-                                            rootPath = chosenDir.absolutePath,
-                                            entryFile = chosenDir.absolutePath,
-                                            suggestedTitle = "",
-                                            titleAutoDetected = false,
-                                            suggestedEngine = EngineType.RMMZ,
-                                            detectedIconPath = null
-                                        )
+                                        statusBanner = "No RPG Maker or Ren'Py projects found in ${chosenDir.name}. Add manually:"
+                                        pendingManualPick = PendingManualPick(chosenDir.absolutePath, chosenDir.absolutePath, "", false, EngineType.RMMZ, null)
                                     } else {
                                         statusBanner = "Found ${list.size} game(s) in ${chosenDir.name}"
                                         pendingScanResults = list
@@ -438,12 +436,12 @@ fun RpgForgeApp(
                 onSelectDirectGame = { detected ->
                     activeBrowserMode = null
                     pendingManualPick = PendingManualPick(
-                        rootPath = detected.rootDir.absolutePath,
-                        entryFile = detected.entryFile.absolutePath,
-                        suggestedTitle = if (detected.titleAutoDetected) detected.title else "",
-                        titleAutoDetected = detected.titleAutoDetected,
-                        suggestedEngine = detected.engineType,
-                        detectedIconPath = detected.coverImagePath
+                        detected.rootDir.absolutePath,
+                        detected.entryFile.absolutePath,
+                        if (detected.titleAutoDetected) detected.title else "",
+                        detected.titleAutoDetected,
+                        detected.engineType,
+                        detected.coverImagePath
                     )
                 },
                 onSelectFile = { chosenFile ->
@@ -464,26 +462,23 @@ fun RpgForgeApp(
                 onDismiss = { activeBrowserMode = null }
             )
         }
+
+        if (showSplash) {
+            RpgForgeSplashOverlay(onFinished = { showSplash = false })
+        }
     }
 }
 
-private fun openFolderInFileManager(context: Context, folder: File): Boolean {
-    return runCatching {
-        val rel = folder.absolutePath
-            .removePrefix("/storage/emulated/0/")
-            .removePrefix("/sdcard/")
-        val docUri = DocumentsContract.buildDocumentUri(
-            "com.android.externalstorage.documents",
-            "primary:$rel"
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(docUri, DocumentsContract.Document.MIME_TYPE_DIR)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(intent)
-        true
-    }.getOrDefault(false)
-}
+private fun openFolderInFileManager(context: Context, folder: File): Boolean = runCatching {
+    val rel = folder.absolutePath.removePrefix("/storage/emulated/0/").removePrefix("/sdcard/")
+    val docUri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(docUri, DocumentsContract.Document.MIME_TYPE_DIR)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(intent)
+    true
+}.getOrDefault(false)
 
 private fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
@@ -510,11 +505,11 @@ private fun launchGameActivity(context: Context, game: GameEntry, prefs: AppPref
             engineLabel = game.engineType.shortLabel,
             showGamepad = prefs.showVirtualGamepadByDefault
         )
-        game.engineType.isRenpyEngine -> RenpyLauncherActivity.createIntent(
+        game.engineType.isRenpyEngine -> RenpyRuntimeBridge.createEmbeddedLaunchIntent(
             context = context,
-            title = game.title,
-            rootPath = game.rootPath,
             engineType = game.engineType,
+            gameTitle = game.title,
+            gameRootPath = game.rootPath,
             options = RenpyLaunchOptions(
                 renderer = prefs.renpyRenderer,
                 hardwareVideo = prefs.renpyHardwareVideo,
