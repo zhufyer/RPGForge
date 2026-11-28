@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-# RPGForge Ren'Py 7 & 8 External Game Bootloader (Python 2.7 + Python 3.9 compatible)
+# RPGForge Ren'Py 7 & 8 External Game Bootloader (Python 2.7 + Python 3.12 compatible)
+# Zero monkey-patching (100% Ren'Py pickle/backup safe!).
 from __future__ import print_function, absolute_import
 
 import hashlib
@@ -29,6 +30,23 @@ def _test_writable(d):
         return False
 
 
+def _protect_sys_path(renpy_base, ext_root):
+    """
+    Keeps our module's renpy_base ALWAYS at sys.path[0] so a PC game's own desktop
+    renpy/ subfolder can NEVER shadow our Android librenpython.so Cython ABI.
+    """
+    if ext_root:
+        norm_ext = os.path.abspath(ext_root)
+        sys.path[:] = [p for p in sys.path if os.path.abspath(p) != norm_ext]
+    norm_base = os.path.abspath(renpy_base)
+    sys.path[:] = [p for p in sys.path if os.path.abspath(p) != norm_base]
+    sys.path.insert(0, norm_base)
+    if ext_root:
+        py_pkgs = os.path.join(ext_root, "game", "python-packages")
+        if os.path.isdir(py_pkgs) and py_pkgs not in sys.path:
+            sys.path.append(py_pkgs)
+
+
 def _report_fatal_error(tb_text):
     print("RPGFORGE RENPY FATAL ERROR:\n" + tb_text)
     candidates = []
@@ -48,7 +66,6 @@ def _report_fatal_error(tb_text):
         except Exception:
             pass
 
-    # Display last error line as an Android toast so failures are never silent
     try:
         from jnius import autoclass
         act = autoclass("org.renpy.android.PythonSDLActivity").mActivity
@@ -61,6 +78,9 @@ def _report_fatal_error(tb_text):
 
 
 def path_to_gamedir(basedir, name):
+    # Re-assert sys.path protection right after bootstrap() inserts basedir!
+    _protect_sys_path(path_to_renpy_base(), _rpgforge_game_root())
+
     ext_root = _rpgforge_game_root()
     if ext_root:
         candidate = os.path.join(ext_root, "game")
@@ -134,6 +154,21 @@ def path_to_logdir(basedir):
 def predefined_searchpath(commondir):
     import renpy  # @UnresolvedImport
 
+    _protect_sys_path(path_to_renpy_base(), _rpgforge_game_root())
+
+    # Apply mobile-safe RAM tuning so 4K PC visual novels don't OOM or stall black on Android
+    try:
+        if getattr(renpy.config, "image_cache_size_mb", 300) > 160:
+            renpy.config.image_cache_size_mb = 128
+    except Exception:
+        pass
+
+    if os.environ.get("RPGFORGE_DEV_CONSOLE", "1") == "1":
+        try:
+            renpy.config.console = True
+        except Exception:
+            pass
+
     searchpath = [renpy.config.gamedir]
     if commondir and os.path.isdir(commondir):
         searchpath.append(commondir)
@@ -147,17 +182,10 @@ android = ("ANDROID_PRIVATE" in os.environ)
 def main():
     try:
         renpy_base = path_to_renpy_base()
-        if renpy_base not in sys.path:
-            sys.path.insert(0, renpy_base)
-
         ext_root = _rpgforge_game_root()
-        if ext_root:
-            py_pkgs = os.path.join(ext_root, "game", "python-packages")
-            if os.path.isdir(py_pkgs) and py_pkgs not in sys.path:
-                sys.path.append(py_pkgs)
+        _protect_sys_path(renpy_base, ext_root)
 
-            # Pass external game folder as basedir argument so renpy.config.basedir
-            # points to the real PC game folder instead of $ANDROID_PRIVATE!
+        if ext_root:
             if len(sys.argv) <= 1 or not os.path.isdir(sys.argv[1]):
                 sys.argv = [sys.argv[0], ext_root] + sys.argv[1:]
 
@@ -166,10 +194,6 @@ def main():
         import renpy.bootstrap
 
         renpy.__main__ = sys.modules[__name__]
-
-        if os.environ.get("RPGFORGE_DEV_CONSOLE", "1") == "1":
-            os.environ["RENPY_DEVELOPER"] = "1"
-
         renpy.bootstrap.bootstrap(renpy_base)
     except SystemExit:
         raise

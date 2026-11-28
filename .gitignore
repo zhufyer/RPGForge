@@ -30,3 +30,6 @@ key.md
 node_modules/
 test-results/
 playwright-report/
+
+# Prebuilt Ren'Py native .so blobs (fetched from official renpy.org RAPT archives)
+app/src/main/jniLibs/*/librenpython*.so
