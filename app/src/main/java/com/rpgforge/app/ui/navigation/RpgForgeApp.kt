@@ -38,6 +38,8 @@ import com.rpgforge.app.core.storage.SafPathResolver
 import com.rpgforge.app.core.storage.SettingsStore
 import com.rpgforge.app.core.storage.ShortcutHelper
 import com.rpgforge.app.engine.easyrpg.EasyRpgPlayerActivity
+import com.rpgforge.app.engine.renpy.RenpyLaunchOptions
+import com.rpgforge.app.engine.renpy.RenpyLauncherActivity
 import com.rpgforge.app.engine.rgss.RgssPlayerActivity
 import com.rpgforge.app.engine.web.WebRuntimeActivity
 import com.rpgforge.app.ui.screens.LibraryScreen
@@ -272,6 +274,9 @@ fun RpgForgeApp(
                 onViewModeChange = { mode ->
                     scope.launch { settingsStore.setViewMode(mode) }
                 },
+                onRenpyRendererChange = { renderer ->
+                    scope.launch { settingsStore.setRenpyRenderer(renderer) }
+                },
                 onImportRtp = { rtpId ->
                     pendingRtpId = rtpId
                     zipRtpPicker.launch(arrayOf("application/zip", "application/octet-stream"))
@@ -504,6 +509,19 @@ private fun launchGameActivity(context: Context, game: GameEntry, prefs: AppPref
             rootPath = game.rootPath,
             engineLabel = game.engineType.shortLabel,
             showGamepad = prefs.showVirtualGamepadByDefault
+        )
+        game.engineType.isRenpyEngine -> RenpyLauncherActivity.createIntent(
+            context = context,
+            title = game.title,
+            rootPath = game.rootPath,
+            engineType = game.engineType,
+            options = RenpyLaunchOptions(
+                renderer = prefs.renpyRenderer,
+                hardwareVideo = prefs.renpyHardwareVideo,
+                devConsoleCheats = prefs.renpyDevConsole,
+                autoSaveOnPause = prefs.renpyAutoSaveOnPause,
+                isolatedSaves = prefs.renpyIsolatedSaves
+            )
         )
         else -> EasyRpgPlayerActivity.createIntent(
             context = context,

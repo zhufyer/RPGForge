@@ -20,7 +20,13 @@ data class AppPreferences(
     val forceCanvasDefault: Boolean = false,
     val win32ApiShimEnabled: Boolean = true,
     val showVirtualGamepadByDefault: Boolean = true,
-    val isolatedProcessCleanup: Boolean = true
+    val isolatedProcessCleanup: Boolean = true,
+    // Ren'Py 7 & 8 Engine Preferences
+    val renpyRenderer: String = "auto",
+    val renpyHardwareVideo: Boolean = true,
+    val renpyDevConsole: Boolean = true,
+    val renpyAutoSaveOnPause: Boolean = true,
+    val renpyIsolatedSaves: Boolean = true
 )
 
 class SettingsStore(private val context: Context) {
@@ -34,6 +40,11 @@ class SettingsStore(private val context: Context) {
         val WIN32_SHIM = booleanPreferencesKey("win32_shim")
         val VIRTUAL_GAMEPAD = booleanPreferencesKey("virtual_gamepad")
         val ISOLATED_PROCESS = booleanPreferencesKey("isolated_process")
+        val RENPY_RENDERER = stringPreferencesKey("renpy_renderer")
+        val RENPY_HW_VIDEO = booleanPreferencesKey("renpy_hw_video")
+        val RENPY_DEV_CONSOLE = booleanPreferencesKey("renpy_dev_console")
+        val RENPY_AUTOSAVE_PAUSE = booleanPreferencesKey("renpy_autosave_pause")
+        val RENPY_ISOLATED_SAVES = booleanPreferencesKey("renpy_isolated_saves")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -50,12 +61,21 @@ class SettingsStore(private val context: Context) {
             forceCanvasDefault = prefs[Keys.FORCE_CANVAS] ?: false,
             win32ApiShimEnabled = prefs[Keys.WIN32_SHIM] ?: true,
             showVirtualGamepadByDefault = prefs[Keys.VIRTUAL_GAMEPAD] ?: true,
-            isolatedProcessCleanup = prefs[Keys.ISOLATED_PROCESS] ?: true
+            isolatedProcessCleanup = prefs[Keys.ISOLATED_PROCESS] ?: true,
+            renpyRenderer = prefs[Keys.RENPY_RENDERER] ?: "auto",
+            renpyHardwareVideo = prefs[Keys.RENPY_HW_VIDEO] ?: true,
+            renpyDevConsole = prefs[Keys.RENPY_DEV_CONSOLE] ?: true,
+            renpyAutoSaveOnPause = prefs[Keys.RENPY_AUTOSAVE_PAUSE] ?: true,
+            renpyIsolatedSaves = prefs[Keys.RENPY_ISOLATED_SAVES] ?: true
         )
     }
 
     suspend fun setViewMode(mode: LibraryViewMode) {
         context.dataStore.edit { it[Keys.VIEW_MODE] = mode.name }
+    }
+
+    suspend fun setRenpyRenderer(renderer: String) {
+        context.dataStore.edit { it[Keys.RENPY_RENDERER] = renderer }
     }
 
     suspend fun updateBoolean(key: String, value: Boolean) {
@@ -69,6 +89,10 @@ class SettingsStore(private val context: Context) {
                 "win32_shim" -> prefs[Keys.WIN32_SHIM] = value
                 "virtual_gamepad" -> prefs[Keys.VIRTUAL_GAMEPAD] = value
                 "isolated_process" -> prefs[Keys.ISOLATED_PROCESS] = value
+                "renpy_hw_video" -> prefs[Keys.RENPY_HW_VIDEO] = value
+                "renpy_dev_console" -> prefs[Keys.RENPY_DEV_CONSOLE] = value
+                "renpy_autosave_pause" -> prefs[Keys.RENPY_AUTOSAVE_PAUSE] = value
+                "renpy_isolated_saves" -> prefs[Keys.RENPY_ISOLATED_SAVES] = value
             }
         }
     }

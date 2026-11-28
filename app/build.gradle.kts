@@ -15,8 +15,8 @@ android {
         applicationId = "com.rpgforge.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.1.0"
+        versionCode = 13
+        versionName = "2.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

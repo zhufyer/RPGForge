@@ -152,9 +152,9 @@ class WebRuntimeActivity : ComponentActivity() {
                             val resolvedRoot = resolveWebRoot(File(rawRootPath))
                                 ?: error("index.html not found inside:\n$rawRootPath\n\nMake sure Storage Access is granted and this is an MV or MZ project.")
 
-                            bootStatus = "Indexing assets (${resolvedRoot.name})..."
+                            bootStatus = "Starting runtime (${resolvedRoot.name})..."
                             val vfs = CaseInsensitiveVfs(resolvedRoot)
-                            vfs.rebuildIndex()
+                            vfs.warmCriticalDirs()
 
                             requestHandler = VirtualWebRequestHandler(
                                 context = applicationContext,

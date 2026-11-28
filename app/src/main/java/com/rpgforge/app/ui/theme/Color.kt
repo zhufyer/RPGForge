@@ -42,4 +42,6 @@ fun EngineType.badgeColors(): Pair<Color, Color> = when (this) {
     EngineType.RMXP -> Color(0xFF132A22) to Color(0xFF80CBC4)
     EngineType.RM2003 -> Color(0xFF2B1B18) to Color(0xFFFFAB91)
     EngineType.RM2000 -> Color(0xFF1E242B) to Color(0xFFB0BEC5)
+    EngineType.RENPY_8 -> Color(0xFF2C152B) to Color(0xFFFF80AB)
+    EngineType.RENPY_7 -> Color(0xFF241A33) to Color(0xFFCE93D8)
 }

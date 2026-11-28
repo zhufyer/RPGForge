@@ -75,6 +75,7 @@ import com.rpgforge.app.core.model.LibraryViewMode
 import com.rpgforge.app.core.storage.AppPreferences
 import com.rpgforge.app.core.storage.RtpPackageStatus
 import com.rpgforge.app.engine.easyrpg.EasyRpgNativeBridge
+import com.rpgforge.app.engine.renpy.RenpyRuntimeBridge
 import com.rpgforge.app.engine.rgss.RgssNativeBridge
 import com.rpgforge.app.ui.theme.AmoledBackground
 import com.rpgforge.app.ui.theme.M3OnPrimary
@@ -141,6 +142,7 @@ fun SettingsScreen(
     gameCount: Int,
     onTogglePreference: (key: String, value: Boolean) -> Unit,
     onViewModeChange: (LibraryViewMode) -> Unit,
+    onRenpyRendererChange: (String) -> Unit,
     onImportRtp: (rtpId: String) -> Unit,
     onRequestStoragePermission: () -> Unit,
     onCloseToLibrary: () -> Unit
@@ -291,17 +293,10 @@ fun SettingsScreen(
                     )
                 )
 
-                SettingsNode.EngineRenpy -> PlannedEngineLeaf(
-                    engineName = "Ren'Py Engine",
-                    tagline = "Visual Novel Python / SDL2 Runtime (Planned)",
-                    icon = Icons.Rounded.MenuBook,
-                    plannedFeatures = listOf(
-                        "Ren'Py 7.x & 8.x (Python 3) runtime support",
-                        "Direct folder & .rpa archive auto-detection",
-                        "Touch gestures for rollback, skip, auto-advance & quick-save",
-                        "Font scaling, RTL/CJK rendering & audio channel controls",
-                        "Per-game save directory isolation & cheats/console bridge"
-                    )
+                SettingsNode.EngineRenpy -> RenpyEngineLeaf(
+                    prefs = prefs,
+                    onTogglePreference = onTogglePreference,
+                    onRenpyRendererChange = onRenpyRendererChange
                 )
 
                 SettingsNode.Controls -> ControlsLeaf(
@@ -355,7 +350,7 @@ private fun RootSettingsBranch(
             icon = Icons.Rounded.Memory,
             iconTint = M3Primary,
             title = "Engines",
-            subtitle = "RPG Maker (Active) · Godot & Ren'Py (Planned)",
+            subtitle = "RPG Maker & Ren'Py 7/8 (Active) · Godot (Planned)",
             badge = "3",
             badgeActive = true,
             onClick = { onNavigate(SettingsNode.Engines) }
@@ -418,6 +413,10 @@ private fun EnginesHubBranch(
 ) {
     val installedRtpCount = rtpPackages.count { it.installed }
 
+    val context = LocalContext.current
+    val rp8Ready = remember { RenpyRuntimeBridge.isRenpy8Installed(context) }
+    val rp7Ready = remember { RenpyRuntimeBridge.isRenpy7Installed(context) }
+
     SettingsSectionTitle("ACTIVE ENGINES")
     SettingsCard {
         TreeNavRow(
@@ -428,6 +427,16 @@ private fun EnginesHubBranch(
             badge = "Active",
             badgeActive = true,
             onClick = { onNavigate(SettingsNode.EngineRpgMaker) }
+        )
+        HorizontalDivider(color = M3OutlineVariant)
+        TreeNavRow(
+            icon = Icons.Rounded.MenuBook,
+            iconTint = M3Tertiary,
+            title = "Ren'Py Engine (7 & 8)",
+            subtitle = "Ren'Py 8: ${if (rp8Ready) "Installed" else "Plugin needed"} · Ren'Py 7: ${if (rp7Ready) "Installed" else "Plugin needed"}",
+            badge = if (rp8Ready || rp7Ready) "Ready" else "Active",
+            badgeActive = true,
+            onClick = { onNavigate(SettingsNode.EngineRenpy) }
         )
     }
 
@@ -442,16 +451,6 @@ private fun EnginesHubBranch(
             badge = "Planned",
             badgeActive = false,
             onClick = { onNavigate(SettingsNode.EngineGodot) }
-        )
-        HorizontalDivider(color = M3OutlineVariant)
-        TreeNavRow(
-            icon = Icons.Rounded.MenuBook,
-            iconTint = M3Primary,
-            title = "Ren'Py Engine",
-            subtitle = "Python 3 / SDL2 visual novel runner · Architecture reserved",
-            badge = "Planned",
-            badgeActive = false,
-            onClick = { onNavigate(SettingsNode.EngineRenpy) }
         )
     }
 }
@@ -663,6 +662,101 @@ private fun RpgMakerIsolationLeaf(
             subtitle = "Runs MV/MZ, RGSS & EasyRPG in separate Android processes so exiting reclaims 100% RAM",
             checked = prefs.isolatedProcessCleanup,
             onCheckedChange = { onTogglePreference("isolated_process", it) }
+        )
+    }
+}
+
+@Composable
+private fun RenpyEngineLeaf(
+    prefs: AppPreferences,
+    onTogglePreference: (String, Boolean) -> Unit,
+    onRenpyRendererChange: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val rp8Plugin = remember { RenpyRuntimeBridge.findPluginFor(context, com.rpgforge.app.core.model.EngineType.RENPY_8) }
+    val rp7Plugin = remember { RenpyRuntimeBridge.findPluginFor(context, com.rpgforge.app.core.model.EngineType.RENPY_7) }
+
+    SettingsSectionTitle("INSTALLED REN'PY RUNTIME CORES")
+    SettingsCard {
+        InfoStatusRow(
+            title = "Ren'Py 8 Core (Python 3.9 · SDL2)",
+            subtitle = if (rp8Plugin != null) "${rp8Plugin.label} · v${rp8Plugin.versionName}" else "Install RPGForge-RenPy8-Plugin.apk (official RAPT 8.3.6)",
+            badge = if (rp8Plugin != null) "Installed" else "Install APK",
+            active = rp8Plugin != null
+        )
+        HorizontalDivider(color = M3OutlineVariant)
+        InfoStatusRow(
+            title = "Ren'Py 7 Core (Python 2.7 · SDL2)",
+            subtitle = if (rp7Plugin != null) "${rp7Plugin.label} · v${rp7Plugin.versionName}" else "Install RPGForge-RenPy7-Plugin.apk (official RAPT 7.7.1)",
+            badge = if (rp7Plugin != null) "Installed" else "Install APK",
+            active = rp7Plugin != null
+        )
+    }
+
+    Spacer(Modifier.height(16.dp))
+    SettingsSectionTitle("GRAPHICS & RENDERER")
+    SettingsCard {
+        val renderers = listOf(
+            "auto" to "Auto (Recommended GLES2)",
+            "gles2" to "Force OpenGL ES 2.0",
+            "angle" to "ANGLE / Software Fallback"
+        )
+        renderers.forEachIndexed { idx, (key, label) ->
+            val selected = prefs.renpyRenderer == key
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onRenpyRendererChange(key) }
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(label, style = MaterialTheme.typography.titleSmall, color = M3OnSurface)
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(M3Primary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = M3OnPrimary, modifier = Modifier.size(13.dp))
+                    }
+                }
+            }
+            if (idx < renderers.lastIndex) HorizontalDivider(color = M3OutlineVariant)
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    SettingsSectionTitle("RUNTIME & COMPATIBILITY OPTIONS")
+    SettingsCard {
+        SettingsToggleRow(
+            title = "Hardware Video Decoding",
+            subtitle = "Uses Android MediaCodec for smoother .webm / .mp4 cutscenes",
+            checked = prefs.renpyHardwareVideo,
+            onCheckedChange = { onTogglePreference("renpy_hw_video", it) }
+        )
+        HorizontalDivider(color = M3OutlineVariant)
+        SettingsToggleRow(
+            title = "Developer Console & Live Cheats",
+            subtitle = "Enables Ren'Py developer console (Shift+O / live variable editing) on launch",
+            checked = prefs.renpyDevConsole,
+            onCheckedChange = { onTogglePreference("renpy_dev_console", it) }
+        )
+        HorizontalDivider(color = M3OutlineVariant)
+        SettingsToggleRow(
+            title = "Auto-Save on Background (Pause Fix)",
+            subtitle = "Prevents progress loss when switching apps on Android",
+            checked = prefs.renpyAutoSaveOnPause,
+            onCheckedChange = { onTogglePreference("renpy_autosave_pause", it) }
+        )
+        HorizontalDivider(color = M3OutlineVariant)
+        SettingsToggleRow(
+            title = "Per-Game Isolated Save Folders",
+            subtitle = "Stores each visual novel's saves cleanly inside its own directory",
+            checked = prefs.renpyIsolatedSaves,
+            onCheckedChange = { onTogglePreference("renpy_isolated_saves", it) }
         )
     }
 }

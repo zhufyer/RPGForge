@@ -10,6 +10,17 @@
 
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
 
+    <!-- Android 11+ Package Visibility for RPGForge Ren'Py 7 & 8 Companion Plugins -->
+    <queries>
+        <package android:name="com.rpgforge.plugin.renpy8" />
+        <package android:name="com.rpgforge.plugin.renpy7" />
+        <package android:name="cyou.joiplay.renpy" />
+        <package android:name="cyou.joiplay.runtime.renpy.v8d3d4" />
+        <package android:name="cyou.joiplay.runtime.renpy.v8d2d3" />
+        <package android:name="cyou.joiplay.runtime.renpy.v8d2d1" />
+        <package android:name="cyou.joiplay.runtime.renpy.v7d7d1" />
+    </queries>
+
     <application
         android:name=".RpgForgeApplication"
         android:allowBackup="true"
@@ -64,6 +75,16 @@
             android:process=":engine_easyrpg"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.RPGForge.Game" />
+
+        <!-- Isolated Process 4: Ren'Py 7 & 8 Plugin Bridge & Launcher -->
+        <activity
+            android:name=".engine.renpy.RenpyLauncherActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|smallestScreenSize"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:process=":engine_renpy"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.RPGForge" />
 
     </application>
 </manifest>
