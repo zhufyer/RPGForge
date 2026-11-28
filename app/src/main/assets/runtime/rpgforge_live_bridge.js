@@ -1,0 +1,815 @@
+/**
+ * RPGForge Core Runtime Bridge (v2.0 — Always Loaded in Both NW.js & HTML5 Modes)
+ *
+ * Modules included:
+ *  1. Android PIXI / WebGL / Force-Canvas Compatibility Patch + Mobile Active-State Resume
+ *  2. Rate-Limited Non-Fatal Plugin Error Guard + Stack-Trace Diagnostics Overlay
+ *  3. Live Engine Bridge & Full-Extraction Cheat System (`window.RPGForgeLive`)
+ *  4. Unified Direct-Touch = Mouse Pointer/Click (Zero Cursor) + 2-Finger Right-Click / Back
+ */
+(function () {
+  if (window.RPGForgeLive) return;
+
+  const cfg = window.__RPGFORGE_CONFIG__ || {
+    nwjsShim: true,
+    errorGuard: true,
+    missingAssetGuard: true,
+    forceCanvas: false
+  };
+  const nativeBridge = window.RPGForgeFS || null;
+
+  // =========================================================================
+  // 1. Runtime Diagnostics Logger & Stack-Trace Capture
+  // =========================================================================
+  window.__RPGFORGE_LOGS__ = window.__RPGFORGE_LOGS__ || [];
+  let lastErrorStack = "";
+
+  function pushLog(level, msg) {
+    const line = "[" + level + "] " + String(msg);
+    window.__RPGFORGE_LOGS__.push(line);
+    if (window.__RPGFORGE_LOGS__.length > 180) window.__RPGFORGE_LOGS__.shift();
+    if (nativeBridge && nativeBridge.logRuntime) nativeBridge.logRuntime(line);
+  }
+
+  window.addEventListener("error", function (e) {
+    const stack = e.error && e.error.stack ? String(e.error.stack) : "";
+    if (stack) lastErrorStack = stack;
+    pushLog("ERR", (e.message || "Error") + " @ " + (e.filename || "") + ":" + (e.lineno || 0));
+  });
+
+  window.addEventListener("unhandledrejection", function (e) {
+    const stack = e.reason && e.reason.stack ? String(e.reason.stack) : "";
+    if (stack) lastErrorStack = stack;
+    pushLog("PROMISE", e.reason && e.reason.message ? e.reason.message : String(e.reason));
+  });
+
+  // =========================================================================
+  // 2. Android PIXI / WebGL / Canvas Fallback + MZ Active-State + Error Guard
+  // =========================================================================
+  const suppressedTimestamps = [];
+  const BENIGN_ERR_RE = /(Cannot read propert(y|ies) of (undefined|null)|undefined is not an object|null is not an object|is not a function|reading '(length|opacity|x|y|width|height|bitmap|visible|parent|children|scale|anchor|frame|data|meta|note|name|id|0)')/i;
+
+  function isBenignRuntimeError(e) {
+    if (!e) return false;
+    const name = String(e.name || "");
+    const msg = String(e.message || e);
+    if (/Failed to load|Failed to initialize|SyntaxError/i.test(msg) || name === "SyntaxError") {
+      return false;
+    }
+    return (name === "TypeError" || name === "ReferenceError") && BENIGN_ERR_RE.test(msg);
+  }
+
+  function shouldSuppressError(e) {
+    if (cfg.errorGuard === false) return false;
+    if (!isBenignRuntimeError(e)) return false;
+
+    const now = Date.now();
+    suppressedTimestamps.push(now);
+    while (suppressedTimestamps.length > 0 && now - suppressedTimestamps[0] > 4000) {
+      suppressedTimestamps.shift();
+    }
+    // Circuit breaker: >40 suppressed errors in 4 seconds means the scene is genuinely broken
+    return suppressedTimestamps.length <= 40;
+  }
+
+  function resumeMobileEngineState() {
+    try {
+      if (window.WebAudio && WebAudio._context && WebAudio._context.state === "suspended") {
+        WebAudio._context.resume();
+      }
+      if (window.Graphics && Graphics._app && Graphics._app.ticker && !Graphics._app.ticker.started) {
+        Graphics._app.ticker.start();
+      }
+    } catch (_) {}
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) setTimeout(resumeMobileEngineState, 80);
+  });
+  window.addEventListener("focus", function () { setTimeout(resumeMobileEngineState, 80); });
+  window.addEventListener("pageshow", function () { setTimeout(resumeMobileEngineState, 80); });
+
+  function syncCanvasScale() {
+    try {
+      if (window.innerWidth > 0 && window.innerHeight > 0 && window.Graphics) {
+        if (typeof Graphics._updateAllElements === "function") Graphics._updateAllElements();
+        else if (typeof Graphics._onWindowResize === "function") Graphics._onWindowResize();
+      }
+    } catch (_) {}
+  }
+  window.addEventListener("resize", function () {
+    setTimeout(syncCanvasScale, 60);
+    setTimeout(syncCanvasScale, 260);
+  });
+  window.addEventListener("load", function () {
+    setTimeout(syncCanvasScale, 300);
+    setTimeout(syncCanvasScale, 900);
+  });
+
+  // Optional Force-Canvas patch BEFORE Graphics initializes (fixes Mali/Adreno WebGL black screen)
+  if (cfg.forceCanvas) {
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+      if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
+        return null;
+      }
+      return origGetContext.call(this, type, attrs);
+    };
+    pushLog("COMPAT", "Force Canvas 2D renderer active for this game");
+  }
+
+  // Install PIXI, SceneManager Error Guard, Graphics.printError stack trace & WebGL context recovery
+  function patchEngineHooks() {
+    // A. PIXI mobile GPU texture safety clamp (prevents Mali/Adreno shader overflow)
+    if (window.PIXI && !window.__RPGFORGE_PIXI_PATCHED__) {
+      window.__RPGFORGE_PIXI_PATCHED__ = true;
+      try {
+        if (PIXI.settings && typeof PIXI.settings.SPRITE_MAX_TEXTURES === "number") {
+          PIXI.settings.SPRITE_MAX_TEXTURES = Math.min(PIXI.settings.SPRITE_MAX_TEXTURES, 8);
+        }
+      } catch (_) {}
+    }
+
+    // B. WebGL context loss guard
+    const canvas = document.getElementById("GameCanvas") || document.querySelector("canvas");
+    if (canvas && !canvas.__rpgforgeCtxGuarded) {
+      canvas.__rpgforgeCtxGuarded = true;
+      canvas.addEventListener("webglcontextlost", function (ev) {
+        ev.preventDefault();
+        pushLog("WEBGL", "Context lost — preventing fatal halt");
+      }, false);
+    }
+
+    // C. SceneManager.catchException (Error Guard + Stack logging) & Graphics.printError
+    if (window.SceneManager && window.Graphics && !window.__RPGFORGE_ERR_PATCHED__) {
+      window.__RPGFORGE_ERR_PATCHED__ = true;
+
+      const origCatch = SceneManager.catchException;
+      if (typeof origCatch === "function") {
+        SceneManager.catchException = function (e) {
+          if (e && e.stack) {
+            lastErrorStack = String(e.stack);
+          }
+          const shortMsg = e && e.message ? e.message : String(e);
+          const firstFrame = lastErrorStack
+            ? lastErrorStack.split("\n").slice(0, 3).map(function (s) { return s.replace(/https?:\/\/[^/]+\//g, ""); }).join(" | ")
+            : "";
+
+          if (shouldSuppressError(e)) {
+            pushLog("GUARD", "Shielded plugin error: " + shortMsg + (firstFrame ? " :: " + firstFrame : ""));
+            try {
+              // Keep MV loop alive if requestUpdate exists (MZ ticker continues automatically)
+              if (typeof SceneManager.requestUpdate === "function") {
+                SceneManager.requestUpdate();
+              }
+            } catch (_) {}
+            return;
+          }
+
+          pushLog("STACK", shortMsg + (firstFrame ? " :: " + firstFrame : ""));
+          origCatch.call(this, e);
+        };
+      }
+
+      const origPrint = Graphics.printError;
+      if (typeof origPrint === "function") {
+        Graphics.printError = function (name, message, error) {
+          const stack = (error && error.stack) ? String(error.stack) : lastErrorStack;
+          const shortStack = stack
+            ? "\n\n" + stack.split("\n").slice(0, 4).map(function (s) { return s.replace(/https?:\/\/[^/]+\//g, ""); }).join("\n")
+            : "";
+          origPrint.call(this, name, String(message || "") + shortStack, error);
+        };
+      }
+    }
+  }
+
+  setInterval(patchEngineHooks, 120);
+
+  // =========================================================================
+  // 3. Live Engine Bridge & Full-Extraction Cheat Engine
+  // =========================================================================
+  const state = {
+    godMode: false,
+    noClip: false,
+    oneHitKill: false,
+    infiniteSp: false,
+    speedMultiplier: 1.0,
+    noRandomEncounters: false,
+    masterVolume: 1.0,
+    bgmVolume: 1.0,
+    seVolume: 1.0,
+    muted: false,
+    lockedVariables: {}
+  };
+
+  function applyAudioSettings() {
+    if (!window.AudioManager) return;
+    const master = state.muted ? 0 : state.masterVolume;
+    const bgmPct = Math.round(master * state.bgmVolume * 100);
+    const sePct = Math.round(master * state.seVolume * 100);
+    try {
+      AudioManager.bgmVolume = bgmPct;
+      AudioManager.bgsVolume = bgmPct;
+      AudioManager.meVolume = bgmPct;
+      AudioManager.seVolume = sePct;
+      if (AudioManager._bgmBuffer && typeof AudioManager.updateBgmParameters === "function" && AudioManager._currentBgm) {
+        AudioManager.updateBgmParameters(AudioManager._currentBgm);
+      }
+      if (AudioManager._bgsBuffer && typeof AudioManager.updateBgsParameters === "function" && AudioManager._currentBgs) {
+        AudioManager.updateBgsParameters(AudioManager._currentBgs);
+      }
+    } catch (_) {}
+  }
+
+  let hooked = false;
+  function installCheatHooks() {
+    if (hooked) return;
+    if (!window.Game_Battler || !window.Game_Player) return;
+    hooked = true;
+
+    const origGainHp = Game_Battler.prototype.gainHp;
+    Game_Battler.prototype.gainHp = function (value) {
+      if (state.godMode && this.isActor && this.isActor() && value < 0) value = 0;
+      if (state.oneHitKill && this.isEnemy && this.isEnemy() && value < 0) value = -9999999;
+      return origGainHp.call(this, value);
+    };
+
+    const origPaySkillCost = Game_BattlerBase.prototype.paySkillCost;
+    Game_BattlerBase.prototype.paySkillCost = function (skill) {
+      if (state.infiniteSp && this.isActor && this.isActor()) return;
+      return origPaySkillCost.call(this, skill);
+    };
+
+    const origIsThrough = Game_CharacterBase.prototype.isThrough;
+    Game_CharacterBase.prototype.isThrough = function () {
+      if (state.noClip && this === window.$gamePlayer) return true;
+      return origIsThrough.call(this);
+    };
+
+    const origRealMoveSpeed = Game_CharacterBase.prototype.realMoveSpeed;
+    Game_CharacterBase.prototype.realMoveSpeed = function () {
+      const base = origRealMoveSpeed.call(this);
+      if (this === window.$gamePlayer && state.speedMultiplier > 1.0) {
+        return Math.min(7, base + (state.speedMultiplier - 1.0) * 1.6);
+      }
+      return base;
+    };
+
+    const origCanEncounter = Game_Player.prototype.canEncounter;
+    Game_Player.prototype.canEncounter = function () {
+      if (state.noRandomEncounters) return false;
+      return origCanEncounter.call(this);
+    };
+
+    const origVarSet = Game_Variables.prototype.setValue;
+    Game_Variables.prototype.setValue = function (variableId, value) {
+      if (Object.prototype.hasOwnProperty.call(state.lockedVariables, variableId)) {
+        return origVarSet.call(this, variableId, state.lockedVariables[variableId]);
+      }
+      return origVarSet.call(this, variableId, value);
+    };
+  }
+
+  setInterval(function () {
+    try {
+      installCheatHooks();
+      if (state.godMode && window.$gameParty) {
+        $gameParty.members().forEach(function (a) {
+          if (a.hp < a.mhp) a.setHp(a.mhp);
+        });
+      }
+      if (state.infiniteSp && window.$gameParty) {
+        $gameParty.members().forEach(function (a) {
+          if (a.mp < a.mmp) a.setMp(a.mmp);
+          if (typeof a.setTp === "function") a.setTp(100);
+        });
+      }
+      if (window.$gameVariables) {
+        Object.keys(state.lockedVariables).forEach(function (idStr) {
+          const id = Number(idStr);
+          if ($gameVariables.value(id) !== state.lockedVariables[id]) {
+            $gameVariables.setValue(id, state.lockedVariables[id]);
+          }
+        });
+      }
+    } catch (_) {}
+  }, 350);
+
+  function safeArrayLen(arr) { return Array.isArray(arr) ? arr.length : 0; }
+  function safeName(entry, fallbackPrefix, id) {
+    if (entry && typeof entry.name === "string" && entry.name.trim().length > 0) return entry.name;
+    return fallbackPrefix + " #" + id;
+  }
+
+  function extractActors() {
+    const out = [];
+    const seen = {};
+    try {
+      const partyMembers = (window.$gameParty && typeof $gameParty.allMembers === "function")
+        ? $gameParty.allMembers()
+        : (window.$gameParty && typeof $gameParty.members === "function" ? $gameParty.members() : []);
+
+      for (let i = 0; i < partyMembers.length; i++) {
+        const a = partyMembers[i];
+        if (!a) continue;
+        const id = typeof a.actorId === "function" ? a.actorId() : (a._actorId || (i + 1));
+        if (seen[id]) continue;
+        seen[id] = true;
+        out.push({
+          id: id,
+          name: (typeof a.name === "function" ? a.name() : a._name) || ("Actor #" + id),
+          level: Number(a.level || a._level || 1),
+          hp: Number(a.hp || 0),
+          maxHp: Number(a.mhp || 1),
+          mp: Number(a.mp || 0),
+          maxMp: Number(a.mmp || 0),
+          atk: Number(a.atk || 0),
+          def: Number(a.def || 0),
+          mat: Number(a.mat || 0),
+          mdf: Number(a.mdf || 0),
+          agi: Number(a.agi || 0),
+          luk: Number(a.luk || 0)
+        });
+      }
+
+      if (window.$gameActors && Array.isArray(window.$dataActors)) {
+        const limit = Math.min($dataActors.length, 60);
+        for (let id = 1; id < limit; id++) {
+          if (seen[id] || !$dataActors[id]) continue;
+          const a = $gameActors.actor(id);
+          if (!a) continue;
+          seen[id] = true;
+          out.push({
+            id: id,
+            name: (typeof a.name === "function" ? a.name() : $dataActors[id].name) || ("Actor #" + id),
+            level: Number(a.level || a._level || 1),
+            hp: Number(a.hp || 0),
+            maxHp: Number(a.mhp || 1),
+            mp: Number(a.mp || 0),
+            maxMp: Number(a.mmp || 0),
+            atk: Number(a.atk || 0),
+            def: Number(a.def || 0),
+            mat: Number(a.mat || 0),
+            mdf: Number(a.mdf || 0),
+            agi: Number(a.agi || 0),
+            luk: Number(a.luk || 0)
+          });
+        }
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  function extractItems() {
+    const out = [];
+    try {
+      const party = window.$gameParty;
+      const appendTable = function (table, kind, prefix) {
+        if (!Array.isArray(table)) return;
+        for (let i = 1; i < table.length; i++) {
+          const it = table[i];
+          if (!it) continue;
+          const count = party && typeof party.numItems === "function" ? Number(party.numItems(it) || 0) : 0;
+          const hasName = typeof it.name === "string" && it.name.trim().length > 0;
+          if (!hasName && count === 0) continue;
+          out.push({
+            id: i,
+            kind: kind,
+            name: hasName ? it.name : (prefix + " #" + i),
+            count: count
+          });
+        }
+      };
+      appendTable(window.$dataItems, "item", "Item");
+      appendTable(window.$dataWeapons, "weapon", "Weapon");
+      appendTable(window.$dataArmors, "armor", "Armor");
+    } catch (_) {}
+    return out;
+  }
+
+  function extractSwitches() {
+    const out = [];
+    try {
+      const names = (window.$dataSystem && Array.isArray($dataSystem.switches)) ? $dataSystem.switches : [];
+      const dataLen = (window.$gameSwitches && Array.isArray($gameSwitches._data)) ? $gameSwitches._data.length : 0;
+      const total = Math.max(names.length, dataLen, 1);
+      for (let i = 1; i < total; i++) {
+        const rawName = (names[i] && String(names[i]).trim().length > 0) ? String(names[i]) : "";
+        const val = window.$gameSwitches ? !!$gameSwitches.value(i) : false;
+        if (rawName || val || i <= 150) {
+          out.push({ id: i, name: rawName || ("Switch " + i), value: val });
+        }
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  function extractVariables() {
+    const out = [];
+    try {
+      const names = (window.$dataSystem && Array.isArray($dataSystem.variables)) ? $dataSystem.variables : [];
+      const dataLen = (window.$gameVariables && Array.isArray($gameVariables._data)) ? $gameVariables._data.length : 0;
+      const total = Math.max(names.length, dataLen, 1);
+      for (let i = 1; i < total; i++) {
+        const rawName = (names[i] && String(names[i]).trim().length > 0) ? String(names[i]) : "";
+        const rawVal = window.$gameVariables ? $gameVariables.value(i) : 0;
+        const valStr = (rawVal === undefined || rawVal === null) ? "0" : String(rawVal);
+        const locked = Object.prototype.hasOwnProperty.call(state.lockedVariables, i);
+        if (rawName || valStr !== "0" || locked || i <= 150) {
+          out.push({ id: i, name: rawName || ("Variable " + i), value: valStr, locked: locked });
+        }
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  function extractMaps() {
+    const out = [];
+    try {
+      if (Array.isArray(window.$dataMapInfos)) {
+        for (let i = 1; i < $dataMapInfos.length; i++) {
+          const m = $dataMapInfos[i];
+          if (!m) continue;
+          out.push({ id: m.id || i, name: safeName(m, "Map", m.id || i) });
+        }
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  window.RPGForgeLive = {
+    isReady: function () {
+      return !!(window.$gameParty || window.$dataSystem || window.$gameVariables || window.$gameSwitches);
+    },
+    setAudio: function (master, bgm, se, muted) {
+      state.masterVolume = Number(master);
+      state.bgmVolume = Number(bgm);
+      state.seVolume = Number(se);
+      state.muted = !!muted;
+      applyAudioSettings();
+      return true;
+    },
+    setFlags: function (godMode, noClip, oneHitKill, infiniteSp, speedMult, noEncounters) {
+      state.godMode = !!godMode;
+      state.noClip = !!noClip;
+      state.oneHitKill = !!oneHitKill;
+      state.infiniteSp = !!infiniteSp;
+      state.speedMultiplier = Number(speedMult) || 1.0;
+      state.noRandomEncounters = !!noEncounters;
+      installCheatHooks();
+      return true;
+    },
+    getSnapshot: function () {
+      const ready = window.RPGForgeLive.isReady();
+      if (!ready) {
+        return JSON.stringify({ ready: false, gold: 0, actors: [], items: [], switches: [], variables: [], maps: [] });
+      }
+      const gold = (window.$gameParty && typeof $gameParty.gold === "function") ? Number($gameParty.gold() || 0) : 0;
+      const curMap = (window.$gameMap && typeof $gameMap.mapId === "function") ? Number($gameMap.mapId() || 0) : 0;
+      const px = (window.$gamePlayer && typeof $gamePlayer.x === "number") ? $gamePlayer.x : 0;
+      const py = (window.$gamePlayer && typeof $gamePlayer.y === "number") ? $gamePlayer.y : 0;
+      return JSON.stringify({
+        ready: true,
+        gold: gold,
+        currentMapId: curMap,
+        playerX: px,
+        playerY: py,
+        actors: extractActors(),
+        items: extractItems(),
+        switches: extractSwitches(),
+        variables: extractVariables(),
+        maps: extractMaps()
+      });
+    },
+    setGold: function (amount) {
+      if (!window.$gameParty) return JSON.stringify({ ok: false });
+      const target = Math.max(0, Math.min(999999999, parseInt(amount, 10) || 0));
+      const cur = typeof $gameParty.gold === "function" ? $gameParty.gold() : 0;
+      $gameParty.gainGold(target - cur);
+      return JSON.stringify({ ok: true, gold: $gameParty.gold() });
+    },
+    editActor: function (actorId, field, value) {
+      if (!window.$gameActors) return JSON.stringify({ ok: false });
+      const actor = $gameActors.actor(Number(actorId));
+      if (!actor) return JSON.stringify({ ok: false });
+      const num = parseInt(value, 10);
+      if (isNaN(num)) return JSON.stringify({ ok: false });
+
+      if (field === "level") actor.changeLevel(Math.max(1, Math.min(999, num)), false);
+      else if (field === "hp") actor.setHp(Math.max(1, num));
+      else if (field === "maxHp") actor.addParam(0, num - actor.mhp);
+      else if (field === "mp") actor.setMp(Math.max(0, num));
+      else if (field === "maxMp") actor.addParam(1, num - actor.mmp);
+      else if (field === "atk") actor.addParam(2, num - actor.atk);
+      else if (field === "def") actor.addParam(3, num - actor.def);
+      else if (field === "mat") actor.addParam(4, num - actor.mat);
+      else if (field === "mdf") actor.addParam(5, num - actor.mdf);
+      else if (field === "agi") actor.addParam(6, num - actor.agi);
+      else if (field === "luk") actor.addParam(7, num - actor.luk);
+      return JSON.stringify({ ok: true });
+    },
+    setItemCount: function (itemId, count, kind) {
+      if (!window.$gameParty) return JSON.stringify({ ok: false });
+      const k = kind || "item";
+      const table = k === "weapon" ? window.$dataWeapons : (k === "armor" ? window.$dataArmors : window.$dataItems);
+      if (!Array.isArray(table)) return JSON.stringify({ ok: false });
+      const item = table[Number(itemId)];
+      if (!item) return JSON.stringify({ ok: false });
+      const cur = $gameParty.numItems(item);
+      const target = Math.max(0, Math.min(999, parseInt(count, 10) || 0));
+      $gameParty.gainItem(item, target - cur);
+      return JSON.stringify({ ok: true, count: $gameParty.numItems(item) });
+    },
+    setSwitch: function (switchId, value) {
+      if (!window.$gameSwitches) return JSON.stringify({ ok: false });
+      $gameSwitches.setValue(Number(switchId), !!value);
+      return JSON.stringify({ ok: true });
+    },
+    setVariable: function (varId, rawValue, lock) {
+      if (!window.$gameVariables) return JSON.stringify({ ok: false });
+      const id = Number(varId);
+      const trimmed = String(rawValue).trim();
+      const parsed = /^-?\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : String(rawValue);
+      $gameVariables.setValue(id, parsed);
+      if (lock) state.lockedVariables[id] = parsed;
+      else delete state.lockedVariables[id];
+      return JSON.stringify({ ok: true });
+    },
+    teleport: function (mapId, x, y) {
+      if (!window.$gamePlayer) return JSON.stringify({ ok: false });
+      $gamePlayer.reserveTransfer(Number(mapId), Number(x) || 1, Number(y) || 1, 2, 0);
+      return JSON.stringify({ ok: true });
+    },
+    evalScript: function (code) {
+      try {
+        const result = (0, eval)(String(code));
+        return JSON.stringify({ ok: true, output: String(result) });
+      } catch (err) {
+        return JSON.stringify({ ok: false, output: String(err && err.message ? err.message : err) });
+      }
+    }
+  };
+
+  // =========================================================================
+  // 4. UNIFIED DIRECT-TOUCH MOUSE & 2-FINGER RIGHT-CLICK / BACK ENGINE
+  // - 1 finger directly acts as desktop Mouse Pointer + Left Click right at
+  //   the exact finger touch coordinates (NO visible mouse cursor on screen).
+  // - 2 fingers touching screen together perform Right-Click & Back/Cancel
+  //   (opens menu on map, goes back/cancels in menus/shops/battles/dialogs).
+  // - Prevents double-firing between TouchInput._onTouchStart and _onMouseDown.
+  // =========================================================================
+  (function installDirectTouchMouse() {
+    if (window.__RPGFORGE_DIRECT_TOUCH__) return;
+    window.__RPGFORGE_DIRECT_TOUCH__ = true;
+
+    let synthActive = false;
+    let leftPressed = false;
+    let twoFingerActive = false;
+    let pendingDownTimer = null;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let movedDist = 0;
+
+    function isNativeFormElement(el) {
+      if (!el || !el.tagName) return false;
+      const tag = el.tagName.toUpperCase();
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "OPTION" || tag === "A" || tag === "BUTTON";
+    }
+
+    function fireMouseEvent(type, cx, cy, button, buttons) {
+      try {
+        synthActive = true;
+        const target = document.elementFromPoint(cx, cy) || document.getElementById("GameCanvas") || document.body || document;
+
+        // Dispatch PointerEvent (pointerType='mouse') for PIXI v5+/MZ & modern HUD plugins
+        if (typeof window.PointerEvent === "function") {
+          const pType = type === "mousemove" ? "pointermove"
+            : type === "mousedown" ? "pointerdown"
+            : type === "mouseup" ? "pointerup"
+            : null;
+          if (pType) {
+            target.dispatchEvent(new PointerEvent(pType, {
+              bubbles: true,
+              cancelable: true,
+              view: window,
+              pointerId: 1,
+              pointerType: "mouse",
+              isPrimary: true,
+              clientX: cx,
+              clientY: cy,
+              screenX: cx,
+              screenY: cy,
+              button: button,
+              buttons: buttons
+            }));
+          }
+        }
+
+        // Dispatch MouseEvent for RPG Maker MV/MZ TouchInput & PC mouse plugins
+        target.dispatchEvent(new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          view: window,
+          clientX: cx,
+          clientY: cy,
+          screenX: cx,
+          screenY: cy,
+          button: button,
+          buttons: buttons
+        }));
+
+        // Keep RPG Maker TouchInput coordinates synced cleanly on hover/move
+        if (type === "mousemove" && window.TouchInput && window.Graphics && typeof Graphics.pageToCanvasX === "function") {
+          const gx = Graphics.pageToCanvasX(cx);
+          const gy = Graphics.pageToCanvasY(cy);
+          if (typeof TouchInput._x === "number") TouchInput._x = gx;
+          if (typeof TouchInput._y === "number") TouchInput._y = gy;
+        }
+      } catch (_) {
+      } finally {
+        synthActive = false;
+      }
+    }
+
+    function flushLeftDown(cx, cy) {
+      if (pendingDownTimer) {
+        clearTimeout(pendingDownTimer);
+        pendingDownTimer = null;
+      }
+      if (leftPressed || twoFingerActive) return;
+      leftPressed = true;
+      fireMouseEvent("mousemove", cx, cy, 0, 0);
+      fireMouseEvent("mousedown", cx, cy, 0, 1);
+    }
+
+    function triggerTwoFingerRightClick(mx, my) {
+      if (pendingDownTimer) {
+        clearTimeout(pendingDownTimer);
+        pendingDownTimer = null;
+      }
+      if (leftPressed) {
+        leftPressed = false;
+        fireMouseEvent("mouseup", lastX, lastY, 0, 0);
+        try {
+          if (window.TouchInput) {
+            TouchInput._mousePressed = false;
+            TouchInput._triggered = false;
+          }
+        } catch (_) {}
+      }
+      if (twoFingerActive) return;
+      twoFingerActive = true;
+
+      fireMouseEvent("mousemove", mx, my, 0, 0);
+      fireMouseEvent("mousedown", mx, my, 2, 2);
+      setTimeout(function () {
+        fireMouseEvent("mouseup", mx, my, 2, 0);
+        fireMouseEvent("contextmenu", mx, my, 2, 0);
+      }, 48);
+    }
+
+    // Block raw native touch-type pointer events on game canvas so PIXI/MZ don't double-fire
+    ["pointerdown", "pointermove", "pointerup", "pointercancel"].forEach(function (evName) {
+      window.addEventListener(evName, function (e) {
+        if (synthActive) return;
+        if (e.pointerType !== "touch") return;
+        if (isNativeFormElement(e.target)) return;
+        e.stopImmediatePropagation();
+      }, { capture: true });
+    });
+
+    window.addEventListener("touchstart", function (e) {
+      resumeMobileEngineState();
+      if (synthActive) return;
+      if (isNativeFormElement(e.target)) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      if (e.touches.length >= 2) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const mx = Math.round((t0.clientX + t1.clientX) * 0.5);
+        const my = Math.round((t0.clientY + t1.clientY) * 0.5);
+        triggerTwoFingerRightClick(mx, my);
+        return;
+      }
+
+      if (twoFingerActive) return;
+
+      const t = e.touches[0];
+      startX = lastX = t.clientX;
+      startY = lastY = t.clientY;
+      movedDist = 0;
+
+      // Immediately hover mouse under finger so hover-driven HUD/buttons respond
+      fireMouseEvent("mousemove", startX, startY, 0, 0);
+
+      // Brief 55ms multi-touch window: lets a 2nd finger land cleanly as Right-Click
+      // without firing an accidental left-click step/tap first.
+      if (pendingDownTimer) clearTimeout(pendingDownTimer);
+      pendingDownTimer = setTimeout(function () {
+        pendingDownTimer = null;
+        flushLeftDown(lastX, lastY);
+      }, 55);
+    }, { capture: true, passive: false });
+
+    window.addEventListener("touchmove", function (e) {
+      if (synthActive) return;
+      if (isNativeFormElement(e.target)) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      if (twoFingerActive || e.touches.length >= 2) return;
+      if (e.touches.length === 0) return;
+
+      const t = e.touches[0];
+      const dx = t.clientX - lastX;
+      const dy = t.clientY - lastY;
+      movedDist += Math.hypot(dx, dy);
+      lastX = t.clientX;
+      lastY = t.clientY;
+
+      if (!leftPressed && movedDist > 8) {
+        flushLeftDown(lastX, lastY);
+      }
+      fireMouseEvent("mousemove", lastX, lastY, 0, leftPressed ? 1 : 0);
+    }, { capture: true, passive: false });
+
+    window.addEventListener("touchend", function (e) {
+      if (synthActive) return;
+      if (isNativeFormElement(e.target)) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      if (twoFingerActive) {
+        if (e.touches.length === 0) twoFingerActive = false;
+        return;
+      }
+
+      if (e.touches.length > 0) return;
+
+      const t = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0] : { clientX: lastX, clientY: lastY };
+      const upX = t.clientX;
+      const upY = t.clientY;
+
+      if (pendingDownTimer) {
+        clearTimeout(pendingDownTimer);
+        pendingDownTimer = null;
+        fireMouseEvent("mousemove", upX, upY, 0, 0);
+        fireMouseEvent("mousedown", upX, upY, 0, 1);
+        setTimeout(function () {
+          fireMouseEvent("mouseup", upX, upY, 0, 0);
+          fireMouseEvent("click", upX, upY, 0, 0);
+        }, 48);
+        return;
+      }
+
+      if (leftPressed) {
+        leftPressed = false;
+        fireMouseEvent("mouseup", upX, upY, 0, 0);
+        if (movedDist < 24) {
+          fireMouseEvent("click", upX, upY, 0, 0);
+        }
+      }
+    }, { capture: true, passive: false });
+
+    window.addEventListener("touchcancel", function (e) {
+      if (synthActive) return;
+      if (pendingDownTimer) {
+        clearTimeout(pendingDownTimer);
+        pendingDownTimer = null;
+      }
+      if (leftPressed) {
+        leftPressed = false;
+        fireMouseEvent("mouseup", lastX, lastY, 0, 0);
+      }
+      if (!e.touches || e.touches.length === 0) {
+        twoFingerActive = false;
+      }
+    }, { capture: true, passive: false });
+
+    window.RPGForgeMouse = {
+      move: function (xNorm, yNorm) {
+        fireMouseEvent("mousemove", Math.round(xNorm * window.innerWidth), Math.round(yNorm * window.innerHeight), 0, 0);
+      },
+      click: function (xNorm, yNorm, button) {
+        const cx = Math.round(xNorm * window.innerWidth);
+        const cy = Math.round(yNorm * window.innerHeight);
+        const btn = button || 0;
+        fireMouseEvent("mousemove", cx, cy, 0, 0);
+        fireMouseEvent("mousedown", cx, cy, btn, btn === 2 ? 2 : 1);
+        setTimeout(function () {
+          fireMouseEvent("mouseup", cx, cy, btn, 0);
+          if (btn === 0) fireMouseEvent("click", cx, cy, 0, 0);
+          else if (btn === 2) fireMouseEvent("contextmenu", cx, cy, 2, 0);
+        }, 48);
+      }
+    };
+  })();
+})();

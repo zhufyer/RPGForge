@@ -1,0 +1,314 @@
+package com.rpgforge.app.engine.web
+
+import android.content.Context
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+
+data class WebCompatOptions(
+    val nwjsShim: Boolean = true,
+    val errorGuard: Boolean = true,
+    val missingAssetGuard: Boolean = true,
+    val forceCanvas: Boolean = false
+)
+
+/**
+ * Serves an entire RPG Maker MV / MZ game directly inside WebView via
+ * `shouldInterceptRequest` on a deterministic PER-GAME isolated HTTPS origin:
+ *   `https://g-<8hex>.rpgforge.local/`
+ *
+ * Advantages:
+ *  - ZERO TCP sockets -> impossible to hit ERR_CONNECTION_REFUSED, IPv4/IPv6 mismatch,
+ *    VPN/Proxy interference, or cleartext HTTP blocks.
+ *  - Isolated HTTPS origin per game -> localStorage & IndexedDB saves NEVER collide across games!
+ *  - Full CaseInsensitiveVfs resolution (Windows->Android ENOENT, '+', NFC/NFD Unicode, audio codec fallback).
+ *  - Optional Missing Asset Guard (serves valid 1x1 transparent PNG / silent WAV instead of scene-crashing 404).
+ *  - Full HTTP 206 Partial Content Range streaming for OGG/M4A/WEBM audio & video.
+ */
+class VirtualWebRequestHandler(
+    private val context: Context,
+    private val vfs: CaseInsensitiveVfs,
+    private val compat: WebCompatOptions = WebCompatOptions(),
+    private val onMissingAsset: (String) -> Unit = {}
+) {
+    companion object {
+        const val BASE_DOMAIN = "rpgforge.local"
+
+        fun computeGameHost(gameRoot: File): String {
+            val canonical = runCatching { gameRoot.canonicalPath }.getOrDefault(gameRoot.absolutePath)
+            val digest = MessageDigest.getInstance("SHA-256").digest(canonical.lowercase().toByteArray(Charsets.UTF_8))
+            val hex8 = digest.take(4).joinToString("") { "%02x".format(it) }
+            return "g-$hex8.$BASE_DOMAIN"
+        }
+
+        // Valid 67-byte 1x1 transparent PNG
+        private val TRANSPARENT_PNG_1X1 = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4.toByte(),
+            0x89.toByte(), 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+            0x54, 0x78, 0x9C.toByte(), 0x63, 0x00, 0x01, 0x00, 0x00,
+            0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4.toByte(), 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE.toByte(),
+            0x42, 0x60, 0x82.toByte()
+        )
+
+        // Valid 46-byte silent mono 8-bit PCM WAV (1 sample)
+        private val SILENT_WAV_BYTES = byteArrayOf(
+            0x52, 0x49, 0x46, 0x46, 0x26, 0x00, 0x00, 0x00,
+            0x57, 0x41, 0x56, 0x45, 0x66, 0x6D, 0x74, 0x20,
+            0x10, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00,
+            0x44, 0xAC.toByte(), 0x00, 0x00, 0x44, 0xAC.toByte(), 0x00, 0x00,
+            0x01, 0x00, 0x08, 0x00, 0x64, 0x61, 0x74, 0x61,
+            0x02, 0x00, 0x00, 0x00, 0x80.toByte(), 0x80.toByte()
+        )
+    }
+
+    val virtualHost: String = computeGameHost(vfs.rootDir)
+    val entryUrl: String = "https://$virtualHost/index.html"
+
+    private val baseHeaders = mapOf(
+        "Access-Control-Allow-Origin" to "*",
+        "Access-Control-Allow-Methods" to "GET, HEAD, OPTIONS",
+        "Access-Control-Allow-Headers" to "*",
+        "Cache-Control" to "no-cache"
+    )
+
+    fun intercept(request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url ?: return null
+        val host = url.host?.lowercase() ?: return null
+        if (host != virtualHost && host != BASE_DOMAIN) return null
+
+        val rawPath = url.encodedPath
+            ?.replace('\\', '/')
+            ?.replace(Regex("/+"), "/")
+            ?.trimStart('/')
+            .orEmpty()
+        val targetPath = if (rawPath.isEmpty()) "index.html" else rawPath
+
+        // 1. Serve injected RPGForge runtime scripts
+        if (targetPath == "__rpgforge/shim.js") {
+            return assetScriptResponse("runtime/rpgforge_shim.js")
+        }
+        if (targetPath == "__rpgforge/live_bridge.js") {
+            return assetScriptResponse("runtime/rpgforge_live_bridge.js")
+        }
+
+        // 2. Resolve file via CaseInsensitiveVfs
+        val file = vfs.resolve(targetPath)
+        if (file == null) {
+            // Optional Missing Asset Guard: prevent scene crash on missing decorative image/audio
+            if (compat.missingAssetGuard) {
+                val lower = targetPath.substringBefore('?').lowercase()
+                if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")) {
+                    onMissingAsset("[ASSET] Missing image substituted (1x1 transparent): $targetPath")
+                    return WebResourceResponse(
+                        "image/png",
+                        null,
+                        200,
+                        "OK",
+                        baseHeaders + mapOf("Content-Length" to TRANSPARENT_PNG_1X1.size.toString(), "X-RPGForge-Fallback" to "1"),
+                        ByteArrayInputStream(TRANSPARENT_PNG_1X1)
+                    )
+                }
+                if (lower.endsWith(".ogg") || lower.endsWith(".m4a") || lower.endsWith(".wav")) {
+                    onMissingAsset("[ASSET] Missing audio substituted (silent): $targetPath")
+                    return WebResourceResponse(
+                        "audio/wav",
+                        null,
+                        200,
+                        "OK",
+                        baseHeaders + mapOf("Content-Length" to SILENT_WAV_BYTES.size.toString(), "X-RPGForge-Fallback" to "1"),
+                        ByteArrayInputStream(SILENT_WAV_BYTES)
+                    )
+                }
+            }
+            return WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                404,
+                "Not Found",
+                baseHeaders,
+                ByteArrayInputStream("Not Found: $targetPath".toByteArray())
+            )
+        }
+
+        // 3. Inject runtime config + shims into index.html
+        if (targetPath.equals("index.html", ignoreCase = true)) {
+            val html = runCatching { injectScripts(file.readText(Charsets.UTF_8)) }.getOrElse {
+                return WebResourceResponse(
+                    "text/plain",
+                    "utf-8",
+                    500,
+                    "Internal Error",
+                    baseHeaders,
+                    ByteArrayInputStream("Failed to read index.html: ${it.message}".toByteArray())
+                )
+            }
+            val bytes = html.toByteArray(Charsets.UTF_8)
+            val headers = baseHeaders + mapOf("Content-Length" to bytes.size.toString())
+            return WebResourceResponse("text/html", "utf-8", 200, "OK", headers, ByteArrayInputStream(bytes))
+        }
+
+        val mime = guessMimeType(file.name)
+        val encoding = if (isTextMime(mime)) "utf-8" else null
+
+        // 4. Support HTTP Range requests (for smooth audio/video playback)
+        val rangeHeader = request.requestHeaders["Range"] ?: request.requestHeaders["range"]
+        if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
+            return serveRange(file, mime, rangeHeader)
+        }
+
+        val len = file.length()
+        val headers = baseHeaders + mapOf(
+            "Accept-Ranges" to "bytes",
+            "Content-Length" to len.toString()
+        )
+        return runCatching {
+            WebResourceResponse(mime, encoding, 200, "OK", headers, file.inputStream())
+        }.getOrElse {
+            WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                500,
+                "Read Error",
+                baseHeaders,
+                ByteArrayInputStream("Cannot read ${file.name}: ${it.message}".toByteArray())
+            )
+        }
+    }
+
+    private fun assetScriptResponse(assetPath: String): WebResourceResponse {
+        val bytes = context.assets.open(assetPath).use { it.readBytes() }
+        val headers = baseHeaders + mapOf("Content-Length" to bytes.size.toString())
+        return WebResourceResponse(
+            "application/javascript",
+            "utf-8",
+            200,
+            "OK",
+            headers,
+            ByteArrayInputStream(bytes)
+        )
+    }
+
+    private fun serveRange(file: File, mime: String, rangeHeader: String): WebResourceResponse {
+        val total = file.length()
+        val spec = rangeHeader.removePrefix("bytes=").substringBefore(",")
+        val dash = spec.indexOf('-')
+        val start = spec.substring(0, dash).toLongOrNull() ?: 0L
+        val end = spec.substring(dash + 1).toLongOrNull()?.coerceAtMost(total - 1) ?: (total - 1)
+
+        if (total <= 0L || start < 0 || start > end || start >= total) {
+            return WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                416,
+                "Range Not Satisfiable",
+                baseHeaders,
+                ByteArrayInputStream(ByteArray(0))
+            )
+        }
+
+        val chunkLen = end - start + 1
+        val raf = RandomAccessFile(file, "r")
+        raf.seek(start)
+        val boundedStream = BoundedRafInputStream(raf, chunkLen)
+
+        val headers = baseHeaders + mapOf(
+            "Accept-Ranges" to "bytes",
+            "Content-Range" to "bytes $start-$end/$total",
+            "Content-Length" to chunkLen.toString()
+        )
+        return WebResourceResponse(mime, null, 206, "Partial Content", headers, boundedStream)
+    }
+
+    private fun injectScripts(originalHtml: String): String {
+        val cleanedHtml = originalHtml.replace(
+            Regex("""<meta[^>]+name\s*=\s*["']viewport["'][^>]*>""", RegexOption.IGNORE_CASE),
+            ""
+        )
+        val configScript =
+            """<script>window.__RPGFORGE_CONFIG__={nwjsShim:${compat.nwjsShim},errorGuard:${compat.errorGuard},missingAssetGuard:${compat.missingAssetGuard},forceCanvas:${compat.forceCanvas},origin:"$virtualHost"};</script>"""
+
+        val injectedHead = buildString {
+            append("""<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">""")
+            append("\n")
+            append("""<style id="rpgforge-fit">html, body { margin: 0; padding: 0; background: #000000; overflow: hidden; touch-action: none; }</style>""")
+            append("\n")
+            append(configScript)
+            append("\n")
+            if (compat.nwjsShim) {
+                append("""<script src="/__rpgforge/shim.js"></script>""")
+                append("\n")
+            }
+            append("""<script src="/__rpgforge/live_bridge.js"></script>""")
+            append("\n")
+        }
+
+        val headRegex = Regex("<head[^>]*>", RegexOption.IGNORE_CASE)
+        val match = headRegex.find(cleanedHtml)
+        return if (match != null) {
+            cleanedHtml.substring(0, match.range.last + 1) + "\n" + injectedHead + cleanedHtml.substring(match.range.last + 1)
+        } else {
+            injectedHead + cleanedHtml
+        }
+    }
+
+    private fun isTextMime(mime: String): Boolean =
+        mime.startsWith("text/") || mime == "application/javascript" || mime == "application/json"
+
+    private fun guessMimeType(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+        "html", "htm" -> "text/html"
+        "js", "mjs" -> "application/javascript"
+        "json" -> "application/json"
+        "css" -> "text/css"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "svg" -> "image/svg+xml"
+        "ogg" -> "audio/ogg"
+        "m4a" -> "audio/mp4"
+        "mp3" -> "audio/mpeg"
+        "wav" -> "audio/wav"
+        "webm" -> "video/webm"
+        "mp4" -> "video/mp4"
+        "woff" -> "font/woff"
+        "woff2" -> "font/woff2"
+        "ttf" -> "font/ttf"
+        "otf" -> "font/otf"
+        "wasm" -> "application/wasm"
+        "rpgmvp", "rpgmvo", "rpgmvm", "png_", "ogg_", "m4a_" -> "application/octet-stream"
+        else -> "application/octet-stream"
+    }
+
+    private class BoundedRafInputStream(
+        private val raf: RandomAccessFile,
+        private var remaining: Long
+    ) : FilterInputStream(object : InputStream() {
+        override fun read(): Int = raf.read()
+        override fun read(b: ByteArray, off: Int, len: Int): Int = raf.read(b, off, len)
+        override fun close() = raf.close()
+    }) {
+        override fun read(): Int {
+            if (remaining <= 0) return -1
+            val b = super.read()
+            if (b != -1) remaining--
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (remaining <= 0) return -1
+            val toRead = minOf(len.toLong(), remaining).toInt()
+            val n = super.read(b, off, toRead)
+            if (n > 0) remaining -= n
+            return n
+        }
+    }
+}

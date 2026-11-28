@@ -1,0 +1,32 @@
+# Gradle & Android build outputs
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Local configuration & IDE files
+local.properties
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+.cxx/
+
+# Signing keys & secrets (never commit!)
+*.jks
+*.keystore
+*.p12
+*.pem
+key.md
+.env
+.env.*
+
+# Node / Playwright caches
+node_modules/
+test-results/
+playwright-report/
