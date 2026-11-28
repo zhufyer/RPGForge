@@ -23,8 +23,8 @@ PLUGINS = [
         "id": "renpy8",
         "package": "com.rpgforge.plugin.renpy8",
         "label": "RPGForge Ren'Py 8 Core",
-        "version_name": "8.3.6-rpgforge.1",
-        "version_code": 8030601,
+        "version_name": "8.3.6-rpgforge.2",
+        "version_code": 8030602,
         "rapt_zip": CACHE_DIR / "rapt8.zip",
         "sdk_zip": CACHE_DIR / "sdk8.zip",
         "sdk_prefix": "renpy-8.3.6-sdk/",
@@ -35,8 +35,8 @@ PLUGINS = [
         "id": "renpy7",
         "package": "com.rpgforge.plugin.renpy7",
         "label": "RPGForge Ren'Py 7 Core",
-        "version_name": "7.7.1-rpgforge.1",
-        "version_code": 7070101,
+        "version_name": "7.7.1-rpgforge.2",
+        "version_code": 7070102,
         "rapt_zip": CACHE_DIR / "rapt7.zip",
         "sdk_zip": CACHE_DIR / "sdk7.zip",
         "sdk_prefix": "renpy-7.7.1-sdk/",
@@ -45,15 +45,14 @@ PLUGINS = [
     },
 ]
 
-# Trim docs/tests/desktop-only bloat from python stdlib inside private.mp3
+# Trim ONLY desktop-GUI-only stdlib modules (NEVER strip renpy/test, distutils, or unittest!)
 STDLIB_SKIP_PARTS = {
-    "test", "tests", "idlelib", "tkinter", "turtledemo", "ensurepip",
-    "lib2to3", "pydoc_data", "distutils", "unittest", "__pycache__",
-    "lib-tk", "bsddb", "hotshot", "plat-darwin", "plat-mac", "plat-sunos5",
+    "idlelib", "tkinter", "turtledemo", "ensurepip", "lib-tk",
+    "__pycache__", "plat-darwin", "plat-mac", "plat-sunos5",
 }
 
 
-def should_include_sdk_member(rel: str, py_lib_dir: str) -> bool:
+def should_include_sdk_member(rel: str, py_lib_dir: str, all_rels: set) -> bool:
     if rel.endswith("/"):
         return False
     # Never ship desktop native binaries inside Android private.mp3
@@ -61,13 +60,16 @@ def should_include_sdk_member(rel: str, py_lib_dir: str) -> bool:
         return False
     if rel.startswith("renpy/"):
         parts = set(rel.split("/"))
-        if "__pycache__" in parts or "test" in parts:
+        if "__pycache__" in parts:
             return False
+        # Skip .pyc/.pyo inside renpy/ ONLY when the .py source exists alongside it;
+        # keep compiled-only modules (e.g. renpy/six.pyo & renpy/audio/androidhw.pyo in Ren'Py 7)!
         if rel.endswith((".pyc", ".pyo")):
-            return False
+            if (rel[:-4] + ".py") in all_rels:
+                return False
         return True
     if rel.startswith(py_lib_dir + "/"):
-        # Official Ren'Py SDK ships stdlib + android/ + jnius/ as precompiled .pyc (Py3) / .pyo (Py2)
+        # Official Ren'Py SDK ships stdlib + android/ + jnius/ + pygame_sdl2/ as precompiled .pyc/.pyo
         parts = set(rel.split("/"))
         if parts & STDLIB_SKIP_PARTS:
             return False
@@ -80,17 +82,22 @@ def build_private_tar(spec: dict, stage_private: Path, out_mp3: Path) -> str:
         shutil.rmtree(stage_private)
     stage_private.mkdir(parents=True, exist_ok=True)
 
-    # 1. Extract renpy/ + pure-python stdlib from official SDK zip
+    # 1. Extract complete renpy/ (including renpy/test & compiled-only modules) + python stdlib
     prefix = spec["sdk_prefix"]
     py_lib_dir = spec["py_lib_dir"]
     count = 0
     with zipfile.ZipFile(spec["sdk_zip"], "r") as zf:
+        all_rels = {
+            info.filename[len(prefix):]
+            for info in zf.infolist()
+            if info.filename.startswith(prefix)
+        }
         for info in zf.infolist():
             name = info.filename
             if not name.startswith(prefix):
                 continue
             rel = name[len(prefix):]
-            if not should_include_sdk_member(rel, py_lib_dir):
+            if not should_include_sdk_member(rel, py_lib_dir, all_rels):
                 continue
             dest = stage_private / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -101,7 +108,7 @@ def build_private_tar(spec: dict, stage_private: Path, out_mp3: Path) -> str:
     # 2. Place our custom external-game bootloader as main.py
     shutil.copy2(PLUGIN_SRC / "rpgforge_main.py", stage_private / "main.py")
 
-    # 3. Place friendly welcome stub game/script.rpy
+    # 3. Place friendly welcome stub game/script.rpy (used only if user opens plugin directly)
     stub_dir = stage_private / "game"
     stub_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(PLUGIN_SRC / "stub_script.rpy", stub_dir / "script.rpy")
@@ -153,7 +160,6 @@ def build_plugin(spec: dict):
             if not name.startswith(proto_prefix) or name.endswith("/"):
                 continue
             rel = name[len(proto_prefix):]
-            # Skip x86_64 .so to keep companion APK compact (~29 MB instead of ~45 MB) & skip .orig backup
             if "/x86_64/" in rel or rel.endswith(".orig"):
                 continue
             dest = proj_dir / rel
@@ -176,12 +182,13 @@ def build_plugin(spec: dict):
         encoding="utf-8",
     )
 
-    # 4. Copy RpgForgeRenpyActivity.java into app module
-    act_dest = proj_dir / "app" / "src" / "main" / "java" / "com" / "rpgforge" / "plugin" / "renpy" / "RpgForgeRenpyActivity.java"
-    act_dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(PLUGIN_SRC / "RpgForgeRenpyActivity.java", act_dest)
+    # 4. Copy RpgForgeRenpyActivity.java (trampoline) + RpgForgePythonSdlActivity.java (SDL2 engine)
+    pkg_dir = proj_dir / "app" / "src" / "main" / "java" / "com" / "rpgforge" / "plugin" / "renpy"
+    pkg_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(PLUGIN_SRC / "RpgForgeRenpyActivity.java", pkg_dir / "RpgForgeRenpyActivity.java")
+    shutil.copy2(PLUGIN_SRC / "RpgForgePythonSdlActivity.java", pkg_dir / "RpgForgePythonSdlActivity.java")
 
-    # 5. Copy RPGForge launcher icons so plugin looks sleek & matches RPGForge AMOLED theme
+    # 5. Copy RPGForge launcher icons
     rpg_res = Path("/home/user/RPGForge/app/src/main/res")
     app_res = proj_dir / "app" / "src" / "main" / "res"
     for mip in ("drawable", "mipmap-anydpi-v26"):
@@ -192,7 +199,6 @@ def build_plugin(spec: dict):
             for item in src_d.iterdir():
                 if item.is_file() and ("launcher" in item.name):
                     shutil.copy2(item, dst_d / item.name)
-    # Remove default prototype icon.xml if present (which references missing foreground/background drawables)
     old_icon = app_res / "mipmap-anydpi-v26" / "icon.xml"
     if old_icon.exists():
         old_icon.unlink()
@@ -210,7 +216,7 @@ def build_plugin(spec: dict):
         encoding="utf-8",
     )
 
-    # 7. Write app AndroidManifest.xml with exported RpgForgeRenpyActivity + All Files Access
+    # 7. Write app AndroidManifest.xml with exported trampoline + internal SDL2 engine activity
     (proj_dir / "app" / "src" / "main" / "AndroidManifest.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">\n'
@@ -231,16 +237,21 @@ def build_plugin(spec: dict):
         '    <activity\n'
         '        android:name="com.rpgforge.plugin.renpy.RpgForgeRenpyActivity"\n'
         '        android:label="@string/iconName"\n'
-        '        android:alwaysRetainTaskState="true"\n'
-        '        android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"\n'
-        '        android:launchMode="singleTask"\n'
-        '        android:screenOrientation="sensorLandscape"\n'
-        '        android:exported="true">\n'
+        '        android:exported="true"\n'
+        '        android:theme="@android:style/Theme.Translucent.NoTitleBar">\n'
         '      <intent-filter>\n'
         '        <action android:name="android.intent.action.MAIN" />\n'
         '        <category android:name="android.intent.category.LAUNCHER" />\n'
         '      </intent-filter>\n'
         '    </activity>\n'
+        '    <activity\n'
+        '        android:name="com.rpgforge.plugin.renpy.RpgForgePythonSdlActivity"\n'
+        '        android:label="@string/iconName"\n'
+        '        android:alwaysRetainTaskState="true"\n'
+        '        android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"\n'
+        '        android:launchMode="singleTask"\n'
+        '        android:screenOrientation="sensorLandscape"\n'
+        '        android:exported="false" />\n'
         '  </application>\n'
         '</manifest>\n',
         encoding="utf-8",

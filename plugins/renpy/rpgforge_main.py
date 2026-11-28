@@ -5,6 +5,7 @@ from __future__ import print_function, absolute_import
 import hashlib
 import os
 import sys
+import traceback
 import warnings
 
 
@@ -12,31 +13,6 @@ def _rpgforge_game_root():
     d = os.environ.get("RPGFORGE_GAME_DIR", "").strip()
     if d and os.path.isdir(d):
         return os.path.abspath(d)
-    return None
-
-
-def path_to_gamedir(basedir, name):
-    ext_root = _rpgforge_game_root()
-    if ext_root:
-        candidate = os.path.join(ext_root, "game")
-        if os.path.isdir(candidate):
-            return candidate
-        return ext_root
-
-    # Fallback: built-in welcome screen inside plugin private storage
-    for i in (name, "game", "data"):
-        if i == "renpy":
-            continue
-        gamedir = os.path.join(basedir, i)
-        if os.path.isdir(gamedir):
-            return gamedir
-    return basedir
-
-
-def path_to_common(renpy_base):
-    path = os.path.join(renpy_base, "renpy", "common")
-    if os.path.isdir(path):
-        return path
     return None
 
 
@@ -53,6 +29,61 @@ def _test_writable(d):
         return False
 
 
+def _report_fatal_error(tb_text):
+    print("RPGFORGE RENPY FATAL ERROR:\n" + tb_text)
+    candidates = []
+    ext_root = _rpgforge_game_root()
+    if ext_root:
+        candidates.append(os.path.join(ext_root, "rpgforge_renpy_error.txt"))
+    candidates.append("/storage/emulated/0/Download/rpgforge_renpy_error.txt")
+    pub = os.environ.get("ANDROID_PUBLIC", "")
+    if pub:
+        candidates.append(os.path.join(pub, "rpgforge_renpy_error.txt"))
+
+    for path in candidates:
+        try:
+            with open(path, "w") as f:
+                f.write(tb_text)
+            break
+        except Exception:
+            pass
+
+    # Display last error line as an Android toast so failures are never silent
+    try:
+        from jnius import autoclass
+        act = autoclass("org.renpy.android.PythonSDLActivity").mActivity
+        if act is not None:
+            lines = [ln.strip() for ln in tb_text.strip().splitlines() if ln.strip()]
+            summary = lines[-1] if lines else "Ren'Py startup failed"
+            act.toastError("Ren'Py Error: " + summary[:180])
+    except Exception:
+        pass
+
+
+def path_to_gamedir(basedir, name):
+    ext_root = _rpgforge_game_root()
+    if ext_root:
+        candidate = os.path.join(ext_root, "game")
+        if os.path.isdir(candidate):
+            return candidate
+        return ext_root
+
+    for i in (name, "game", "data"):
+        if i == "renpy":
+            continue
+        gamedir = os.path.join(basedir, i)
+        if os.path.isdir(gamedir):
+            return gamedir
+    return basedir
+
+
+def path_to_common(renpy_base):
+    path = os.path.join(renpy_base, "renpy", "common")
+    if os.path.isdir(path):
+        return path
+    return None
+
+
 def path_to_saves(gamedir, save_directory=None):
     import renpy  # @UnresolvedImport
 
@@ -65,7 +96,6 @@ def path_to_saves(gamedir, save_directory=None):
             print("RPGForge isolated saves:", game_saves)
             return game_saves
 
-        # Fallback: hash-keyed per-game save folder in ANDROID_PUBLIC
         tag = hashlib.md5(ext_root.encode("utf-8")).hexdigest()[:12]
         pub = os.environ.get("ANDROID_PUBLIC", os.environ.get("ANDROID_PRIVATE", gamedir))
         fallback = os.path.join(pub, "saves_" + tag)
@@ -95,7 +125,10 @@ def path_to_logdir(basedir):
     ext_root = _rpgforge_game_root()
     if ext_root and _test_writable(ext_root):
         return ext_root
-    return os.environ.get("ANDROID_PUBLIC", basedir)
+    pub = os.environ.get("ANDROID_PUBLIC", "")
+    if pub and _test_writable(pub):
+        return pub
+    return os.environ.get("ANDROID_PRIVATE", basedir)
 
 
 def predefined_searchpath(commondir):
@@ -112,33 +145,37 @@ android = ("ANDROID_PRIVATE" in os.environ)
 
 
 def main():
-    renpy_base = path_to_renpy_base()
-    if renpy_base not in sys.path:
-        sys.path.insert(0, renpy_base)
+    try:
+        renpy_base = path_to_renpy_base()
+        if renpy_base not in sys.path:
+            sys.path.insert(0, renpy_base)
 
-    # Also expose external game root's python-packages if present (for mods/custom libs)
-    ext_root = _rpgforge_game_root()
-    if ext_root:
-        py_pkgs = os.path.join(ext_root, "game", "python-packages")
-        if os.path.isdir(py_pkgs) and py_pkgs not in sys.path:
-            sys.path.append(py_pkgs)
-        try:
-            os.chdir(ext_root)
-        except Exception:
-            pass
+        ext_root = _rpgforge_game_root()
+        if ext_root:
+            py_pkgs = os.path.join(ext_root, "game", "python-packages")
+            if os.path.isdir(py_pkgs) and py_pkgs not in sys.path:
+                sys.path.append(py_pkgs)
 
-    warnings.simplefilter("ignore", DeprecationWarning)
+            # Pass external game folder as basedir argument so renpy.config.basedir
+            # points to the real PC game folder instead of $ANDROID_PRIVATE!
+            if len(sys.argv) <= 1 or not os.path.isdir(sys.argv[1]):
+                sys.argv = [sys.argv[0], ext_root] + sys.argv[1:]
 
-    import renpy.bootstrap
+        warnings.simplefilter("ignore", DeprecationWarning)
 
-    renpy.__main__ = sys.modules[__name__]
+        import renpy.bootstrap
 
-    # Honor developer console & auto-save preferences after config initialization
-    dev_console = os.environ.get("RPGFORGE_DEV_CONSOLE", "1") == "1"
-    if dev_console:
-        os.environ["RENPY_DEVELOPER"] = "1"
+        renpy.__main__ = sys.modules[__name__]
 
-    renpy.bootstrap.bootstrap(renpy_base)
+        if os.environ.get("RPGFORGE_DEV_CONSOLE", "1") == "1":
+            os.environ["RENPY_DEVELOPER"] = "1"
+
+        renpy.bootstrap.bootstrap(renpy_base)
+    except SystemExit:
+        raise
+    except Exception:
+        _report_fatal_error(traceback.format_exc())
+        raise
 
 
 if __name__ == "__main__":
