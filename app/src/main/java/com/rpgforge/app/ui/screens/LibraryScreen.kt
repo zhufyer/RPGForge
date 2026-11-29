@@ -96,6 +96,8 @@ import com.rpgforge.app.core.storage.EngineModuleId
 import com.rpgforge.app.core.storage.ModuleInstallPhase
 import com.rpgforge.app.core.storage.PluginManager
 import com.rpgforge.app.core.storage.RpgPluginItem
+import com.rpgforge.app.ui.components.EngineHybridBadgeIcon
+import com.rpgforge.app.ui.components.ModuleHybridIcon
 import com.rpgforge.app.ui.components.RpgForgeBrandEmblem
 import com.rpgforge.app.ui.theme.AmoledBackground
 import com.rpgforge.app.ui.theme.ForgeAccent
@@ -129,7 +131,8 @@ data class PendingManualPick(
 enum class LibraryCategoryTab(val label: String) {
     ALL("All Games"),
     RPG_MAKER("RPG Maker"),
-    RENPY("Ren'Py")
+    RENPY("Ren'Py"),
+    GODOT("Godot")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -183,8 +186,9 @@ fun LibraryScreen(
         val base = games.filter { g ->
             val catOk = when (activeCategory) {
                 LibraryCategoryTab.ALL -> true
-                LibraryCategoryTab.RPG_MAKER -> !g.engineType.isRenpyEngine
+                LibraryCategoryTab.RPG_MAKER -> !g.engineType.isRenpyEngine && !g.engineType.isGodotEngine
                 LibraryCategoryTab.RENPY -> g.engineType.isRenpyEngine
+                LibraryCategoryTab.GODOT -> g.engineType.isGodotEngine
             }
             val queryOk = searchQuery.isBlank() ||
                 g.title.contains(searchQuery, ignoreCase = true) ||
@@ -204,8 +208,8 @@ fun LibraryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LibraryCategoryTab.entries.forEach { tab ->
@@ -217,8 +221,9 @@ fun LibraryScreen(
                         Text(
                             text = tab.label,
                             color = if (selected) Color.White else M3OnSurfaceVariant,
-                            fontSize = 18.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            fontSize = 17.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
                         )
                         Spacer(Modifier.height(5.dp))
                         Box(
@@ -443,13 +448,13 @@ fun LibraryScreen(
             title = { Text("Import Game", color = M3OnSurface, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ImportOptionRow(Icons.Rounded.TravelExplore, "Auto-Scan Directory", "Detect all RPG Maker & Ren'Py games inside a folder") {
+                    ImportOptionRow(Icons.Rounded.TravelExplore, "Auto-Scan Directory", "Detect all RPG Maker, Ren'Py & Godot games in a folder") {
                         showImportSheet = false; onPickFolderScanAll()
                     }
                     ImportOptionRow(Icons.Rounded.CreateNewFolder, "Select Single Game Folder", "Pick a game directory directly (auto-detects engine)") {
                         showImportSheet = false; onPickFolderDirectManual()
                     }
-                    ImportOptionRow(Icons.AutoMirrored.Rounded.InsertDriveFile, "Select Game Executable / File", "Pick index.html, Game.exe, .rpa, or .py directly") {
+                    ImportOptionRow(Icons.AutoMirrored.Rounded.InsertDriveFile, "Select Game File / Package", "Pick .pck, Game.exe, index.html, .rpa, or project.godot") {
                         showImportSheet = false; onPickFileDirect()
                     }
                     ImportOptionRow(Icons.Rounded.FolderZip, "Import from ZIP Archive", "Extract & register a compressed game package") {
@@ -602,7 +607,7 @@ fun LibraryScreen(
                     ImportOptionRow(Icons.Rounded.PlayArrow, "Launch Game", "Auto-verifies ${target.engineType.coreName} module") {
                         actionMenuGame = null; onLaunchGame(target)
                     }
-                    ImportOptionRow(Icons.Rounded.Edit, "Edit Title, Engine & Icon", "Customize game metadata or cover") {
+                    ImportOptionRow(Icons.Rounded.Edit, "Edit Title & Cover", "Customize game name or cover artwork") {
                         actionMenuGame = null; editGameTarget = target
                     }
                     if (target.engineType.isWebEngine) {
@@ -627,7 +632,6 @@ fun LibraryScreen(
 
     editGameTarget?.let { target ->
         var editTitle by remember(target) { mutableStateOf(target.title) }
-        var editEngine by remember(target) { mutableStateOf(target.engineType) }
         var editIconPath by remember(target) { mutableStateOf(target.coverImagePath) }
 
         AlertDialog(
@@ -636,14 +640,14 @@ fun LibraryScreen(
             shape = RoundedCornerShape(20.dp),
             title = { Text("Edit Game", color = M3OnSurface, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(58.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .size(62.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(SurfaceContainer)
-                                .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                                .border(1.dp, M3OutlineVariant, RoundedCornerShape(14.dp))
                                 .clickable { onPickCustomIcon { editIconPath = it } },
                             contentAlignment = Alignment.Center
                         ) {
@@ -654,24 +658,38 @@ fun LibraryScreen(
                             }
                         }
                         Spacer(Modifier.width(12.dp))
-                        TextButton(onClick = { onPickCustomIcon { editIconPath = it } }) { Text("Change Cover / Icon", color = ForgeAccent) }
+                        Column(Modifier.weight(1f)) {
+                            TextButton(
+                                onClick = { onPickCustomIcon { editIconPath = it } },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) { Text("Change Cover / Icon", color = ForgeAccent, fontWeight = FontWeight.SemiBold) }
+                            Text("Tap artwork to pick a custom image", color = M3OnSurfaceVariant, fontSize = 11.sp)
+                        }
                     }
 
-                    OutlinedTextField(value = editTitle, onValueChange = { editTitle = it }, label = { Text("Game Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = editTitle,
+                        onValueChange = { editTitle = it },
+                        label = { Text("Game Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        EngineType.entries.forEach { eng ->
-                            val active = editEngine == eng
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (active) M3Primary else SurfaceContainer)
-                                    .border(1.dp, if (active) M3Primary else M3OutlineVariant, RoundedCornerShape(8.dp))
-                                    .clickable { editEngine = eng }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(eng.shortLabel, color = if (active) M3OnPrimary else M3OnSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
+                    // Read-only detected engine & runtime module (not editable)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SurfaceContainer)
+                            .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ModuleHybridIcon(module = target.engineType.requiredModule, size = 34.dp, showVersionBadge = false)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(target.engineType.displayName, color = M3OnSurface, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Module: ${target.engineType.coreName} (auto-detected)", color = M3OnSurfaceVariant, fontSize = 11.sp)
                         }
                     }
                 }
@@ -680,7 +698,7 @@ fun LibraryScreen(
                 Button(
                     enabled = editTitle.trim().isNotEmpty(),
                     onClick = {
-                        onUpdateGame(target.copy(title = editTitle.trim(), engineType = editEngine, coverImagePath = editIconPath))
+                        onUpdateGame(target.copy(title = editTitle.trim(), coverImagePath = editIconPath))
                         editGameTarget = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
@@ -896,7 +914,7 @@ private fun GameHubCard(
                 AsyncImage(model = coverFile, contentDescription = game.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    RpgForgeBrandEmblem(size = if (compact) 28.dp else 36.dp, tint = badgeFg.copy(alpha = 0.85f))
+                    ModuleHybridIcon(module = game.engineType.requiredModule, size = if (compact) 34.dp else 44.dp, showVersionBadge = false)
                     Spacer(Modifier.height(4.dp))
                     Text(game.engineType.shortLabel, color = badgeFg, fontSize = if (compact) 10.sp else 11.5.sp, fontWeight = FontWeight.ExtraBold)
                 }
@@ -910,37 +928,37 @@ private fun GameHubCard(
             }
         }
 
-        Spacer(Modifier.height(if (compact) 6.dp else 8.dp))
+        Spacer(Modifier.height(if (compact) 6.dp else 7.dp))
 
         Text(
             text = game.title,
             color = Color.White,
-            fontSize = if (compact) 12.sp else 14.sp,
+            fontSize = if (compact) 12.sp else 13.5.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 3.dp)
         )
 
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(2.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RpgForgeBrandEmblem(size = 13.dp, tint = M3OnSurfaceVariant)
+            EngineHybridBadgeIcon(engineType = game.engineType, size = 14.dp)
             Spacer(Modifier.width(5.dp))
             Text(
-                text = if (compact) game.engineType.shortLabel else "${game.engineType.shortLabel} · ${game.engineType.coreName}",
+                text = if (compact) game.engineType.shortLabel else game.engineType.displayName,
                 color = M3OnSurfaceVariant,
-                fontSize = if (compact) 10.sp else 10.5.sp,
+                fontSize = if (compact) 10.sp else 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Box(
                 modifier = Modifier.size(6.dp).clip(CircleShape)
-                    .background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.4f))
+                    .background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.35f))
             )
         }
     }
@@ -948,7 +966,7 @@ private fun GameHubCard(
 
 @Composable
 private fun GameHubListRow(game: GameEntry, moduleInstalled: Boolean, onClick: () -> Unit, onMenuClick: () -> Unit) {
-    val (badgeBg, badgeFg) = game.engineType.badgeColors()
+    val (badgeBg, _) = game.engineType.badgeColors()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -959,22 +977,24 @@ private fun GameHubListRow(game: GameEntry, moduleInstalled: Boolean, onClick: (
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(badgeBg), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(54.dp).clip(RoundedCornerShape(11.dp)).background(badgeBg), contentAlignment = Alignment.Center) {
             val coverFile = game.coverImagePath?.let { File(it) }?.takeIf { it.isFile }
             if (coverFile != null) {
                 AsyncImage(model = coverFile, contentDescription = game.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                Text(game.engineType.shortLabel, color = badgeFg, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                ModuleHybridIcon(module = game.engineType.requiredModule, size = 34.dp, showVersionBadge = false)
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(game.title, color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(game.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.45f)))
+                EngineHybridBadgeIcon(engineType = game.engineType, size = 14.dp)
                 Spacer(Modifier.width(6.dp))
-                Text("${game.engineType.displayName}  ·  ${game.engineType.coreName}", color = M3OnSurfaceVariant, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(game.engineType.displayName, color = M3OnSurfaceVariant, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(6.dp))
+                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.4f)))
             }
         }
         Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMenuClick), contentAlignment = Alignment.Center) {
@@ -1001,7 +1021,7 @@ private fun EmptyLibraryState(hasAnyGames: Boolean, onScanFolder: () -> Unit, on
             Spacer(Modifier.height(6.dp))
             Text(
                 if (hasAnyGames) "Try switching tabs or clearing your search filter."
-                else "Scan a directory or import any RPG Maker or Ren'Py game — required engine modules download automatically.",
+                else "Scan a directory or import any RPG Maker, Ren'Py, or Godot game — required engine modules download automatically.",
                 color = M3OnSurfaceVariant,
                 fontSize = 12.5.sp,
                 lineHeight = 18.sp

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.rpgforge.app.BuildConfig
 import com.rpgforge.app.core.model.LibraryViewMode
 import com.rpgforge.app.core.storage.AppPreferences
+import com.rpgforge.app.core.storage.EngineModuleId
 import com.rpgforge.app.core.storage.ModuleManager
 import com.rpgforge.app.core.storage.RtpPackageStatus
 import com.rpgforge.app.ui.components.RpgForgeBrandEmblem
@@ -99,7 +100,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text("RPGForge", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("v${BuildConfig.VERSION_NAME}  ·  $gameCount Games  ·  $installedModuleCount/3 Modules", color = M3OnSurfaceVariant, fontSize = 12.sp)
+                        Text("v${BuildConfig.VERSION_NAME}  ·  $gameCount Games  ·  $installedModuleCount/${EngineModuleId.entries.size} Modules", color = M3OnSurfaceVariant, fontSize = 12.sp)
                     }
                     Box(
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(SurfaceContainerHigh).clickable(onClick = onOpenModulesTab).padding(horizontal = 10.dp, vertical = 6.dp)

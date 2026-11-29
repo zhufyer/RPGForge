@@ -50,9 +50,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.rpgforge.app.core.model.ScreenRotationMode
+import com.rpgforge.app.core.storage.EngineModuleId
 import com.rpgforge.app.ui.ingame.CustomizableGamepadOverlay
 import com.rpgforge.app.ui.ingame.ExitGameConfirmDialog
 import com.rpgforge.app.ui.ingame.FloatingGamepadButton
+import com.rpgforge.app.ui.ingame.GameStartingOverlay
 import com.rpgforge.app.ui.ingame.GamepadLayoutConfig
 import com.rpgforge.app.ui.ingame.InGameMenuPopup
 import com.rpgforge.app.ui.ingame.VisualKeyboardOverlay
@@ -105,6 +107,7 @@ class WebRuntimeActivity : ComponentActivity() {
         val gameTitle = intent.getStringExtra(EXTRA_TITLE) ?: "RPG Maker Game"
         val rawRootPath = intent.getStringExtra(EXTRA_ROOT_PATH) ?: run { finish(); return }
         val engineLabel = intent.getStringExtra(EXTRA_ENGINE_LABEL) ?: "MZ"
+        val coverImagePath = intent.getStringExtra(EXTRA_COVER_PATH)
         val defaultNwjsShim = intent.getBooleanExtra(EXTRA_NWJS_SHIM, true)
         val defaultErrorGuard = intent.getBooleanExtra(EXTRA_ERROR_GUARD, true)
         val defaultAssetGuard = intent.getBooleanExtra(EXTRA_ASSET_GUARD, true)
@@ -233,29 +236,12 @@ class WebRuntimeActivity : ComponentActivity() {
                         }
 
                         !readyToLoad -> {
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    color = M3Primary,
-                                    strokeWidth = 2.5.dp,
-                                    modifier = Modifier.size(34.dp)
-                                )
-                                Spacer(Modifier.height(14.dp))
-                                Text(
-                                    text = gameTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = bootStatus,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            GameStartingOverlay(
+                                gameTitle = gameTitle,
+                                statusText = "Game starting...",
+                                moduleId = EngineModuleId.RPGMAKER,
+                                coverImagePath = coverImagePath
+                            )
                         }
 
                         else -> {
@@ -482,6 +468,7 @@ class WebRuntimeActivity : ComponentActivity() {
         private const val EXTRA_ASSET_GUARD = "extra_asset_guard"
         private const val EXTRA_FORCE_CANVAS = "extra_force_canvas"
         private const val EXTRA_SHOW_GAMEPAD = "extra_show_gamepad"
+        private const val EXTRA_COVER_PATH = "extra_cover_path"
 
         fun createIntent(
             context: Context,
@@ -492,7 +479,8 @@ class WebRuntimeActivity : ComponentActivity() {
             showGamepad: Boolean,
             errorGuard: Boolean = true,
             missingAssetGuard: Boolean = true,
-            forceCanvas: Boolean = false
+            forceCanvas: Boolean = false,
+            coverPath: String? = null
         ): Intent = Intent(context, WebRuntimeActivity::class.java).apply {
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_ROOT_PATH, rootPath)
@@ -502,6 +490,7 @@ class WebRuntimeActivity : ComponentActivity() {
             putExtra(EXTRA_ASSET_GUARD, missingAssetGuard)
             putExtra(EXTRA_FORCE_CANVAS, forceCanvas)
             putExtra(EXTRA_SHOW_GAMEPAD, showGamepad)
+            if (!coverPath.isNullOrBlank()) putExtra(EXTRA_COVER_PATH, coverPath)
         }
     }
 }

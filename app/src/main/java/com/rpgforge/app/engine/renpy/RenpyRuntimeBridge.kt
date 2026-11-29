@@ -28,12 +28,13 @@ object RenpyRuntimeBridge {
         engineType: EngineType,
         gameTitle: String,
         gameRootPath: String,
-        options: RenpyLaunchOptions
+        options: RenpyLaunchOptions,
+        coverPath: String? = null
     ): Intent {
         return if (engineType == EngineType.RENPY_7) {
-            Renpy7EngineActivity.createIntent(context, gameTitle, gameRootPath, options)
+            Renpy7EngineActivity.createIntent(context, gameTitle, gameRootPath, options, coverPath)
         } else {
-            Renpy8EngineActivity.createIntent(context, gameTitle, gameRootPath, options)
+            Renpy8EngineActivity.createIntent(context, gameTitle, gameRootPath, options, coverPath)
         }
     }
 }

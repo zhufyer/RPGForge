@@ -189,6 +189,43 @@ object GameDetector {
         val renpyHint = detectRenpyFast(dir, children)
         if (renpyHint != null) return renpyHint
 
+        // 6. Godot 4 & Godot 3 (standalone .pck, project.godot, or self-contained .exe with GDPC footer)
+        val godotHint = detectGodotFast(dir, children)
+        if (godotHint != null) return godotHint
+
+        return null
+    }
+
+    private fun detectGodotFast(dir: File, children: Map<String, File>): FastGameHint? {
+        // a) Standalone *.pck file with GDPC header
+        val pckFile = children.values.firstOrNull { it.isFile && it.name.endsWith(".pck", ignoreCase = true) }
+        if (pckFile != null) {
+            GodotPckInspector.inspectFile(pckFile)?.let { info ->
+                return FastGameHint(info.engineType, dir, pckFile)
+            }
+        }
+
+        // b) Source project.godot file
+        val projectGodot = children["project.godot"]?.takeIf { it.isFile }
+        if (projectGodot != null) {
+            GodotPckInspector.inspectProjectGodot(projectGodot)?.let { (engine, _) ->
+                return FastGameHint(engine, dir, projectGodot)
+            }
+        }
+
+        // c) Self-contained PC executable (.exe / .x86_64) with embedded GDPC pack at tail
+        val exeCandidates = children.values.filter {
+            it.isFile && (it.name.endsWith(".exe", ignoreCase = true) || it.name.endsWith(".x86_64", ignoreCase = true)) &&
+                !it.name.contains("unins", ignoreCase = true) &&
+                !it.name.contains("crash", ignoreCase = true) &&
+                it.length() > 1_000_000L
+        }.take(4)
+
+        for (exe in exeCandidates) {
+            GodotPckInspector.inspectFile(exe)?.let { info ->
+                return FastGameHint(info.engineType, dir, exe)
+            }
+        }
         return null
     }
 
@@ -293,6 +330,13 @@ object GameDetector {
                 val gameSub = rootMap["game"]?.takeIf { it.isDirectory }
                 detectRenpyMajorVersion(rootMap["renpy"], rootMap["lib"], if (gameSub != null) listDirMap(gameSub) else parentMap)
             }
+            lower.endsWith(".pck") || lower == "project.godot" -> {
+                if (lower == "project.godot") GodotPckInspector.inspectProjectGodot(file)?.first ?: EngineType.GODOT_4
+                else GodotPckInspector.inspectFile(file)?.engineType ?: EngineType.GODOT_4
+            }
+            lower.endsWith(".exe") && GodotPckInspector.inspectFile(file) != null -> {
+                GodotPckInspector.inspectFile(file)?.engineType ?: EngineType.GODOT_4
+            }
             lower == "game.exe" || lower == "game.ini" -> detectRgssFast(parent, parentMap) ?: EngineType.RMVXA
             else -> null
         } ?: return null
@@ -304,6 +348,7 @@ object GameDetector {
         val autoTitle = when {
             guessedEngine.isWebEngine -> readWebTitle(effectiveRoot)
             guessedEngine.isRenpyEngine -> readRenpyTitle(effectiveRoot)
+            guessedEngine.isGodotEngine -> readGodotTitle(effectiveRoot, file)
             else -> readIniValue(parentMap["game.ini"], "Title")
                 ?: readIniValue(parentMap["rpg_rt.ini"], "GameTitle")
         }
@@ -391,6 +436,17 @@ object GameDetector {
                     entryFile = hint.entryFile,
                     engineType = hint.engineType,
                     coverImagePath = find2kCover(dir),
+                    titleAutoDetected = autoTitle != null
+                )
+            }
+            hint.engineType.isGodotEngine -> {
+                val autoTitle = readGodotTitle(dir, hint.entryFile)
+                DetectedGame(
+                    title = autoTitle ?: dir.name,
+                    rootDir = dir,
+                    entryFile = hint.entryFile,
+                    engineType = hint.engineType,
+                    coverImagePath = findGodotCover(dir),
                     titleAutoDetected = autoTitle != null
                 )
             }
@@ -606,12 +662,34 @@ object GameDetector {
         return null
     }
 
+    private fun readGodotTitle(godotRoot: File, entryFile: File): String? {
+        val map = listDirMap(godotRoot)
+        map["project.godot"]?.let { pg ->
+            GodotPckInspector.inspectProjectGodot(pg)?.second?.let { return it }
+        }
+        val base = entryFile.nameWithoutExtension
+            .replace('_', ' ')
+            .replace('-', ' ')
+            .trim()
+        return base.takeIf { it.isNotBlank() && !it.equals("data", ignoreCase = true) && !it.equals("game", ignoreCase = true) }
+    }
+
+    private fun findGodotCover(dir: File): String? {
+        val map = listDirMap(dir)
+        for (name in listOf("icon.png", "icon.webp", "icon.jpg", "cover.png", "cover.jpg", "banner.png", "splash.png")) {
+            map[name]?.takeIf { it.isFile }?.let { return it.absolutePath }
+        }
+        extractBinaryIconFromDirs(listOf(dir))?.let { return it }
+        return null
+    }
+
     fun detectIconForExistingGame(rootDir: File, engineType: EngineType): String? {
         return when {
             engineType.isWebEngine -> findWebCover(rootDir)
             engineType.isRgssEngine -> findRgssCover(rootDir)
             engineType.isEasyRpgEngine -> find2kCover(rootDir)
             engineType.isRenpyEngine -> findRenpyCover(rootDir)
+            engineType.isGodotEngine -> findGodotCover(rootDir)
             else -> null
         }
     }

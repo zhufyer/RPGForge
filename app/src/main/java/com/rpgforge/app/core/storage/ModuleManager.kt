@@ -1,6 +1,12 @@
 package com.rpgforge.app.core.storage
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.FileProvider
+import com.rpgforge.app.engine.godot.GodotRuntimeBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +23,11 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
+enum class ModuleDeliveryType {
+    ARCHIVE_TAR_GZ,
+    NATIVE_APK
+}
+
 enum class EngineModuleId(
     val id: String,
     val dirName: String,
@@ -26,8 +37,24 @@ enum class EngineModuleId(
     val archiveFile: String,
     val approxSizeLabel: String,
     val sentinelFile: String,
-    val expectedSha256: String
+    val expectedSha256: String,
+    val deliveryType: ModuleDeliveryType,
+    val releaseTag: String,
+    val companionPackageName: String? = null
 ) {
+    RPGMAKER(
+        id = "rpgmaker",
+        dirName = "rpgmaker",
+        targetVersion = "rpgmaker-rf01.5",
+        displayName = "RPG Maker Runtime Module",
+        engineDetail = "MV / MZ NW.js + Node.js Shim · Classic Profiles",
+        archiveFile = "rpgmaker-rf01.5.tar.gz",
+        approxSizeLabel = "9 KB",
+        sentinelFile = "runtime/rpgforge_shim.js",
+        expectedSha256 = "1683c68fc519e7a89ad7d39b86e902a69abb7c0f8aa56004c88c345b2d9266fd",
+        deliveryType = ModuleDeliveryType.ARCHIVE_TAR_GZ,
+        releaseTag = "v4.0.0"
+    ),
     RENPY_8(
         id = "renpy8",
         dirName = "renpy8",
@@ -37,7 +64,9 @@ enum class EngineModuleId(
         archiveFile = "renpy8-rf01.1.tar.gz",
         approxSizeLabel = "8.8 MB",
         sentinelFile = "main.py",
-        expectedSha256 = "9fb45bccad8818ba59d77b8f73e38239045b66e855e8a9b130e248dc82adb378"
+        expectedSha256 = "9fb45bccad8818ba59d77b8f73e38239045b66e855e8a9b130e248dc82adb378",
+        deliveryType = ModuleDeliveryType.ARCHIVE_TAR_GZ,
+        releaseTag = "v4.0.0"
     ),
     RENPY_7(
         id = "renpy7",
@@ -48,22 +77,41 @@ enum class EngineModuleId(
         archiveFile = "renpy7-rf0.1.1.tar.gz",
         approxSizeLabel = "5.3 MB",
         sentinelFile = "main.py",
-        expectedSha256 = "26e1d9ec45138c149f0606df82ebfcf08d3781e6fbbb990d30d10be5606c0218"
+        expectedSha256 = "26e1d9ec45138c149f0606df82ebfcf08d3781e6fbbb990d30d10be5606c0218",
+        deliveryType = ModuleDeliveryType.ARCHIVE_TAR_GZ,
+        releaseTag = "v4.0.0"
     ),
-    RPGMAKER(
-        id = "rpgmaker",
-        dirName = "rpgmaker",
-        targetVersion = "rpgmaker-rf01.5",
-        displayName = "RPG Maker Runtime Module",
-        engineDetail = "MV / MZ NW.js + Node.js Shim · Classic Profiles",
-        archiveFile = "rpgmaker-rf01.5.tar.gz",
-        approxSizeLabel = "9 KB",
-        sentinelFile = "runtime/rpgforge_shim.js",
-        expectedSha256 = "1683c68fc519e7a89ad7d39b86e902a69abb7c0f8aa56004c88c345b2d9266fd"
+    GODOT_4(
+        id = "godot4",
+        dirName = "godot4",
+        targetVersion = "godot4-rf01.0",
+        displayName = "Godot 4 Engine Module",
+        engineDetail = "Godot 4.5.2 · Vulkan + OpenGL ES 3 · PCK & EXE",
+        archiveFile = "RPGForge-Godot4-rf01.0.apk",
+        approxSizeLabel = "49.3 MB",
+        sentinelFile = "",
+        expectedSha256 = "551bfbd6814b783474db6c1029549ec2fda61b22da293ebef8dd69c3d3d38ab8",
+        deliveryType = ModuleDeliveryType.NATIVE_APK,
+        releaseTag = "v4.0.0",
+        companionPackageName = GodotRuntimeBridge.GODOT4_PACKAGE
+    ),
+    GODOT_3(
+        id = "godot3",
+        dirName = "godot3",
+        targetVersion = "godot3-rf01.0",
+        displayName = "Godot 3 Engine Module",
+        engineDetail = "Godot 3.6.3 · GLES3 + GLES2 · Legacy PCK & EXE",
+        archiveFile = "RPGForge-Godot3-rf01.0.apk",
+        approxSizeLabel = "24.7 MB",
+        sentinelFile = "",
+        expectedSha256 = "0a46cdccf7b6362e993ad78de938ced70877170545f21ee9e93591c300f41f7c",
+        deliveryType = ModuleDeliveryType.NATIVE_APK,
+        releaseTag = "v4.0.0",
+        companionPackageName = GodotRuntimeBridge.GODOT3_PACKAGE
     );
 
     val primaryDownloadUrl: String
-        get() = "https://github.com/zhufyer/RPGForge/releases/download/v3.0.0/$archiveFile"
+        get() = "https://github.com/zhufyer/RPGForge/releases/download/$releaseTag/$archiveFile"
 
     val fallbackDownloadUrl: String
         get() = "https://github.com/zhufyer/RPGForge/releases/latest/download/$archiveFile"
@@ -76,6 +124,7 @@ sealed interface ModuleInstallPhase {
             get() = if (totalBytes > 0L) (bytesDownloaded.toFloat() / totalBytes).coerceIn(0f, 1f) else -1f
     }
     data class Extracting(val filesExtracted: Int) : ModuleInstallPhase
+    data object AwaitingInstaller : ModuleInstallPhase
     data class Installed(val version: String, val sizeBytes: Long) : ModuleInstallPhase
     data class Failed(val message: String) : ModuleInstallPhase
 }
@@ -93,6 +142,19 @@ object ModuleManager {
         File(File(context.filesDir, MODULES_ROOT), module.dirName)
 
     fun getInstalledVersion(context: Context, module: EngineModuleId): String? {
+        if (module.deliveryType == ModuleDeliveryType.NATIVE_APK) {
+            val pkg = module.companionPackageName ?: return null
+            return runCatching {
+                val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.getPackageInfo(pkg, 0)
+                }
+                info.versionName?.takeIf { it.isNotBlank() } ?: module.targetVersion
+            }.getOrNull()
+        }
+
         val dir = moduleDir(context, module)
         val sentinel = File(dir, module.sentinelFile)
         val marker = File(dir, VERSION_MARKER)
@@ -110,12 +172,30 @@ object ModuleManager {
             if (prev is ModuleInstallPhase.Downloading || prev is ModuleInstallPhase.Extracting) continue
             val ver = getInstalledVersion(context, mod)
             current[mod] = if (ver != null) {
-                ModuleInstallPhase.Installed(ver, computeDirSize(moduleDir(context, mod)))
+                val size = if (mod.deliveryType == ModuleDeliveryType.NATIVE_APK) {
+                    computeApkSize(context, mod.companionPackageName)
+                } else {
+                    computeDirSize(moduleDir(context, mod))
+                }
+                ModuleInstallPhase.Installed(ver, size)
             } else {
                 ModuleInstallPhase.NotInstalled
             }
         }
         _states.value = current
+    }
+
+    private fun computeApkSize(context: Context, pkg: String?): Long {
+        if (pkg.isNullOrBlank()) return 0L
+        return runCatching {
+            val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getApplicationInfo(pkg, PackageManager.ApplicationInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getApplicationInfo(pkg, 0)
+            }
+            File(appInfo.sourceDir).length()
+        }.getOrDefault(0L)
     }
 
     private fun setState(module: EngineModuleId, phase: ModuleInstallPhase) {
@@ -130,6 +210,7 @@ object ModuleManager {
     ): Result<String> = withContext(Dispatchers.IO) {
         val cacheDir = File(context.cacheDir, "rf_module_dl").apply { mkdirs() }
         val archiveTmp = File(cacheDir, "${module.archiveFile}.part")
+        val finalApkFile = File(cacheDir, module.archiveFile)
         val targetDir = moduleDir(context, module)
         val stagingDir = File(targetDir.parentFile!!.apply { mkdirs() }, "${module.dirName}.staging")
 
@@ -150,6 +231,19 @@ object ModuleManager {
             val actualSha = sha256File(archiveTmp)
             if (module.expectedSha256.isNotBlank() && !actualSha.equals(module.expectedSha256, ignoreCase = true)) {
                 throw IllegalStateException("Checksum mismatch for ${module.targetVersion}. Please retry download.")
+            }
+
+            if (module.deliveryType == ModuleDeliveryType.NATIVE_APK) {
+                if (finalApkFile.exists()) finalApkFile.delete()
+                if (!archiveTmp.renameTo(finalApkFile)) {
+                    archiveTmp.copyTo(finalApkFile, overwrite = true)
+                    archiveTmp.delete()
+                }
+                setState(module, ModuleInstallPhase.AwaitingInstaller)
+                withContext(Dispatchers.Main) {
+                    launchApkInstaller(context, finalApkFile)
+                }
+                return@withContext Result.success(module.targetVersion)
             }
 
             setState(module, ModuleInstallPhase.Extracting(0))
@@ -190,7 +284,26 @@ object ModuleManager {
         }
     }
 
+    private fun launchApkInstaller(context: Context, apkFile: File) {
+        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.moduleinstaller", apkFile)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(intent)
+    }
+
     suspend fun deleteModule(context: Context, module: EngineModuleId) = withContext(Dispatchers.IO) {
+        if (module.deliveryType == ModuleDeliveryType.NATIVE_APK) {
+            val pkg = module.companionPackageName ?: return@withContext
+            withContext(Dispatchers.Main) {
+                val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(intent) }
+            }
+            return@withContext
+        }
         moduleDir(context, module).deleteRecursively()
         setState(module, ModuleInstallPhase.NotInstalled)
     }
@@ -204,8 +317,8 @@ object ModuleManager {
             conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 20_000
-                readTimeout = 45_000
-                setRequestProperty("User-Agent", "RPGForge/3.0.0 (Android)")
+                readTimeout = 60_000
+                setRequestProperty("User-Agent", "RPGForge/4.0.0 (Android)")
             }
             val code = conn.responseCode
             if (code in 301..308) {

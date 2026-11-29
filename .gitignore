@@ -33,3 +33,7 @@ playwright-report/
 
 # Prebuilt Ren'Py native .so blobs (fetched from official renpy.org RAPT archives)
 app/src/main/jniLibs/*/librenpython*.so
+plugins/*/libs/
+plugins/*/local.properties
+plugins/*/.gradle/
+plugins/*/module/build/

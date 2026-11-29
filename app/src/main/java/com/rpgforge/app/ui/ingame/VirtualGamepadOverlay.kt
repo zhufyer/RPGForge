@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -700,7 +701,7 @@ fun BoxScope.VisualKeyboardOverlay(
 }
 
 /**
- * Confirmation dialog shown when pressing Back / Swiping back OR tapping Exit Game.
+ * Sleek dark glass confirmation modal shown when pressing Back / Swiping back OR tapping Exit.
  */
 @Composable
 fun ExitGameConfirmDialog(
@@ -708,36 +709,94 @@ fun ExitGameConfirmDialog(
     onConfirmExit: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0A0A0F),
-        titleContentColor = M3OnSurface,
-        textContentColor = M3OnSurfaceVariant,
-        title = {
-            Text("Exit Game?", style = MaterialTheme.typography.titleMedium)
-        },
-        text = {
-            Text(
-                "Are you sure you want to close \"$gameTitle\" and return to the Library? Unsaved progress will be lost.",
-                style = MaterialTheme.typography.bodySmall
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirmExit,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = M3ErrorContainer,
-                    contentColor = M3Error
-                )
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.58f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(340.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xF5111720))
+                    .border(1.dp, Color(0xFF283442), RoundedCornerShape(22.dp))
+                    .clickable(enabled = false) {}
+                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Exit Game")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Keep Playing", color = M3Primary)
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Exit game?",
+                        color = Color(0xFFF3F6FA),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = Color(0xFF8E9AA8),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(22.dp)
+                            .clickable(onClick = onDismiss)
+                    )
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                Text(
+                    text = "Unsaved game data may be lost",
+                    color = Color(0xFFD5DCE6),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(28.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF1D242E))
+                            .border(1.dp, Color(0xFF333F4E), RoundedCornerShape(12.dp))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Cancel", color = Color(0xFFE6ECF4), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    colors = listOf(Color(0xFF2DB6FF), Color(0xFF0E7AE2))
+                                )
+                            )
+                            .border(1.dp, Color(0xFF56C9FF).copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .clickable(onClick = onConfirmExit),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Confirm", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
-    )
+    }
 }
 

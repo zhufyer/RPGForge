@@ -23,10 +23,13 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.rpgforge.app.R
+import com.rpgforge.app.engine.shared.NativeDrawerAction
+import com.rpgforge.app.engine.shared.NativeDrawerCallbacks
+import com.rpgforge.app.engine.shared.NativeGameOverlayHelper
 import org.libsdl.app.SDLActivity
 import org.renpy.android.PythonSDLActivity
 import java.io.File
@@ -36,6 +39,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
 
     private var gameDir: String = ""
     private var gameTitle: String = "Ren'Py Game"
+    private var coverPath: String = ""
     private var rendererPref: String = "auto"
     private var hwVideo: Boolean = true
     private var devConsole: Boolean = true
@@ -45,14 +49,18 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     private var loadingOverlay: FrameLayout? = null
     private var quickBarView: View? = null
     private var menuFabView: View? = null
+    private var activeDrawerView: View? = null
     private val uiHandler = Handler(Looper.getMainLooper())
     private var presplashHidden = false
 
     abstract val moduleVersionLabel: String
+    abstract val engineShortBadge: String
+    abstract val engineAccentHex: String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         gameDir = intent.getStringExtra(EXTRA_GAME_DIR).orEmpty()
         gameTitle = intent.getStringExtra(EXTRA_GAME_TITLE)?.takeIf { it.isNotBlank() } ?: "Ren'Py Game"
+        coverPath = intent.getStringExtra(EXTRA_COVER_PATH).orEmpty()
         rendererPref = intent.getStringExtra(EXTRA_RENDERER) ?: "auto"
         hwVideo = intent.getBooleanExtra(EXTRA_HW_VIDEO, true)
         devConsole = intent.getBooleanExtra(EXTRA_DEV_CONSOLE, true)
@@ -60,6 +68,11 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         isolatedSaves = intent.getBooleanExtra(EXTRA_ISOLATED_SAVES, true)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
 
         val privateDir = File(filesDir, "rf_modules/${getModuleSubdir()}")
         if (!File(privateDir, "main.py").isFile || gameDir.isBlank() || !File(gameDir).isDirectory) {
@@ -115,9 +128,28 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            applyImmersiveFullscreen()
+        if (hasFocus) applyImmersiveFullscreen()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+            val root = mFrameLayout
+            if (root != null) {
+                if (activeDrawerView != null) {
+                    root.removeView(activeDrawerView)
+                    activeDrawerView = null
+                } else {
+                    NativeGameOverlayHelper.showExitConfirmModal(
+                        activity = this,
+                        hostContainer = root,
+                        onConfirm = { finish() },
+                        onCancel = { applyImmersiveFullscreen() }
+                    )
+                }
+                return true
+            }
         }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {
@@ -153,47 +185,19 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     private fun installRpgForgeOverlays() {
         val root = mFrameLayout ?: return
 
-        val overlay = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0B0C0F"))
-            isClickable = false
-        }
-        val centerBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        val badgeText = TextView(this).apply {
-            text = "RPGFORGE  •  $moduleVersionLabel"
-            setTextColor(Color.parseColor("#9FA4B2"))
-            textSize = 11f
-            letterSpacing = 0.14f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        val titleText = TextView(this).apply {
-            text = gameTitle
-            setTextColor(Color.WHITE)
-            textSize = 20f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setPadding(0, dp(8), 0, dp(18))
-            gravity = Gravity.CENTER
-        }
-        val spinner = ProgressBar(this).apply { isIndeterminate = true }
-        val hintText = TextView(this).apply {
-            text = "Booting native Ren'Py engine…"
-            setTextColor(Color.parseColor("#6D7280"))
-            textSize = 12f
-            setPadding(0, dp(14), 0, 0)
-        }
-        centerBox.addView(badgeText)
-        centerBox.addView(titleText)
-        centerBox.addView(spinner, LinearLayout.LayoutParams(dp(34), dp(34)))
-        centerBox.addView(hintText)
-        overlay.addView(
-            centerBox,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        // 1. GameFusion-style Blurred Cover Launch Screen
+        val overlay = NativeGameOverlayHelper.createLaunchOverlay(
+            activity = this,
+            gameTitle = gameTitle,
+            engineShortTag = engineShortBadge,
+            accentHex = engineAccentHex,
+            coverPath = coverPath.ifBlank { null },
+            fallbackEmblemResId = R.drawable.rpgforge_emblem
         )
         root.addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         loadingOverlay = overlay
 
+        // 2. Quick Controls Bar (toggled from Glassmorphic Drawer)
         val qBar = buildQuickControlsBar()
         qBar.visibility = View.GONE
         root.addView(
@@ -206,6 +210,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         )
         quickBarView = qBar
 
+        // 3. Draggable Floating Menu Handle
         val fab = buildDraggableMenuPill()
         root.addView(
             fab,
@@ -226,7 +231,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             val ov = loadingOverlay ?: return@runOnUiThread
             ov.animate()
                 .alpha(0f)
-                .setDuration(260L)
+                .setDuration(280L)
                 .withEndAction {
                     mFrameLayout?.removeView(ov)
                     loadingOverlay = null
@@ -245,9 +250,9 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             alpha = 0.84f
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(20).toFloat()
-                setColor(Color.parseColor("#CC14161B"))
-                setStroke(dp(1), Color.parseColor("#44FFFFFF"))
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.parseColor("#CC10161E"))
+                setStroke(dp(1), Color.parseColor("#5522D3EE"))
             }
             elevation = dp(8).toFloat()
         }
@@ -270,9 +275,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (abs(event.rawX - downRawX) > dp(6) || abs(event.rawY - downRawY) > dp(6)) {
-                        moved = true
-                    }
+                    if (abs(event.rawX - downRawX) > dp(6) || abs(event.rawY - downRawY) > dp(6)) moved = true
                     if (moved) {
                         val parent = v.parent as? View
                         val maxX = (parent?.width ?: 1000) - v.width
@@ -302,8 +305,8 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(18).toFloat()
-                setColor(Color.parseColor("#D9121419"))
-                setStroke(dp(1), Color.parseColor("#33FFFFFF"))
+                setColor(Color.parseColor("#DF10161E"))
+                setStroke(dp(1), Color.parseColor("#33445566"))
             }
         }
 
@@ -328,7 +331,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dp(12).toFloat()
-                    setColor(Color.parseColor("#242834"))
+                    setColor(Color.parseColor("#1D2632"))
                 }
                 setOnClickListener { sendSdlKeyTap(keyCode) }
             }
@@ -351,51 +354,42 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     }
 
     private fun openInGameMenu() {
-        val barVisible = quickBarView?.visibility == View.VISIBLE
-        val items = arrayOf(
-            "Game Menu (Esc)",
-            "Advance / Confirm (Enter)",
-            "Rollback Dialogue (PageUp)",
-            "Toggle Skip (Tab)",
-            "Toggle Auto-Read (A)",
-            "Hide / Show UI (H)",
-            "Quick Save / Load / Console →",
-            if (barVisible) "Hide Quick Controls Bar" else "Show Quick Controls Bar",
-            "Toggle Soft Keyboard",
-            "View Ren'Py Logs & Errors",
-            "Exit Game to RPGForge"
-        )
+        val root = mFrameLayout ?: return
+        activeDrawerView?.let {
+            root.removeView(it)
+            activeDrawerView = null
+            return
+        }
 
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("$gameTitle  ($moduleVersionLabel)")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> sendSdlKeyTap(KeyEvent.KEYCODE_ESCAPE)
-                    1 -> sendSdlKeyTap(KeyEvent.KEYCODE_ENTER)
-                    2 -> sendSdlKeyTap(KeyEvent.KEYCODE_PAGE_UP)
-                    3 -> sendSdlKeyTap(KeyEvent.KEYCODE_TAB)
-                    4 -> sendSdlKeyTap(KeyEvent.KEYCODE_A)
-                    5 -> sendSdlKeyTap(KeyEvent.KEYCODE_H)
-                    6 -> showQuickSaveLoadDialog()
-                    7 -> quickBarView?.visibility = if (barVisible) View.GONE else View.VISIBLE
-                    8 -> toggleSoftKeyboard()
-                    9 -> showRenpyLogViewer()
-                    10 -> finish()
-                }
-                applyImmersiveFullscreen()
-            }
-            .setOnDismissListener { applyImmersiveFullscreen() }
-            .show()
-    }
-
-    private fun showQuickSaveLoadDialog() {
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Quick Save / Load")
-            .setItems(arrayOf("Quick Save (F5)", "Quick Load (F9)", "Developer Console (Shift+O)")) { _, idx ->
-                when (idx) {
-                    0 -> sendSdlKeyTap(KeyEvent.KEYCODE_F5)
-                    1 -> sendSdlKeyTap(KeyEvent.KEYCODE_F9)
-                    2 -> {
+        activeDrawerView = NativeGameOverlayHelper.showGlassmorphicDrawer(
+            activity = this,
+            hostContainer = root,
+            callbacks = NativeDrawerCallbacks(
+                gameTitle = gameTitle,
+                engineLabel = "Ren'Py ($engineShortBadge)",
+                moduleVersion = moduleVersionLabel,
+                gameDir = gameDir,
+                quickBarVisible = { quickBarView?.visibility == View.VISIBLE },
+                onToggleQuickBar = { show -> quickBarView?.visibility = if (show) View.VISIBLE else View.GONE },
+                onToggleKeyboard = { toggleSoftKeyboard() },
+                onShowLogs = { showRenpyLogViewer() },
+                onExitConfirmed = { finish() },
+                onDismissDrawer = {
+                    activeDrawerView = null
+                    applyImmersiveFullscreen()
+                },
+                controlActions = listOf(
+                    NativeDrawerAction("Game Menu", "Open in-game pause / save menu", "ESC") { sendSdlKeyTap(KeyEvent.KEYCODE_ESCAPE) },
+                    NativeDrawerAction("Advance / Confirm", "Next dialogue line or select", "ENTER") { sendSdlKeyTap(KeyEvent.KEYCODE_ENTER) },
+                    NativeDrawerAction("Rollback Dialogue", "Step back one scene/line", "PgUp") { sendSdlKeyTap(KeyEvent.KEYCODE_PAGE_UP) },
+                    NativeDrawerAction("Toggle Skip", "Fast-forward read text", "TAB") { sendSdlKeyTap(KeyEvent.KEYCODE_TAB) },
+                    NativeDrawerAction("Toggle Auto-Read", "Hands-free dialogue advance", "A") { sendSdlKeyTap(KeyEvent.KEYCODE_A) },
+                    NativeDrawerAction("Hide / Show UI", "Clean screenshot / CG view", "H") { sendSdlKeyTap(KeyEvent.KEYCODE_H) }
+                ),
+                settingActions = listOf(
+                    NativeDrawerAction("Quick Save", "Save immediately to quick slot", "F5") { sendSdlKeyTap(KeyEvent.KEYCODE_F5) },
+                    NativeDrawerAction("Quick Load", "Reload latest quick save", "F9") { sendSdlKeyTap(KeyEvent.KEYCODE_F9) },
+                    NativeDrawerAction("Developer Console", "Open live Ren'Py script console", "Shift+O") {
                         SDLActivity.onNativeKeyDown(KeyEvent.KEYCODE_SHIFT_LEFT)
                         SDLActivity.onNativeKeyDown(KeyEvent.KEYCODE_O)
                         uiHandler.postDelayed({
@@ -403,11 +397,9 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                             SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_SHIFT_LEFT)
                         }, 80L)
                     }
-                }
-                applyImmersiveFullscreen()
-            }
-            .setOnDismissListener { applyImmersiveFullscreen() }
-            .show()
+                )
+            )
+        )
     }
 
     private fun toggleSoftKeyboard() {
@@ -472,6 +464,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     companion object {
         const val EXTRA_GAME_DIR = "rpgforge_game_dir"
         const val EXTRA_GAME_TITLE = "rpgforge_game_title"
+        const val EXTRA_COVER_PATH = "rpgforge_cover_path"
         const val EXTRA_RENDERER = "rpgforge_renderer"
         const val EXTRA_HW_VIDEO = "rpgforge_hw_video"
         const val EXTRA_DEV_CONSOLE = "rpgforge_dev_console"
@@ -482,10 +475,12 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             intent: Intent,
             title: String,
             rootPath: String,
-            options: RenpyLaunchOptions
+            options: RenpyLaunchOptions,
+            coverPath: String? = null
         ): Intent = intent.apply {
             putExtra(EXTRA_GAME_TITLE, title)
             putExtra(EXTRA_GAME_DIR, rootPath)
+            if (!coverPath.isNullOrBlank()) putExtra(EXTRA_COVER_PATH, coverPath)
             putExtra(EXTRA_RENDERER, options.renderer)
             putExtra(EXTRA_HW_VIDEO, options.hardwareVideo)
             putExtra(EXTRA_DEV_CONSOLE, options.devConsoleCheats)

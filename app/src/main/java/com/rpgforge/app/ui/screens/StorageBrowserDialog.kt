@@ -162,13 +162,16 @@ fun StorageBrowserDialog(
             val exactEntryNames = setOf(
                 "index.html", "index.htm", "game.exe", "game.ini",
                 "rpg_rt.ldb", "rpg_rt.lmt", "rpg_rt.exe",
-                "game.rgss3a", "game.rgss2a", "game.rgssad", "options.rpy"
+                "game.rgss3a", "game.rgss2a", "game.rgssad", "options.rpy",
+                "project.godot"
             )
 
             val mappedDirs = dirs.map { BrowserRowItem(file = it, isDirectory = true) }
             val mappedFiles = files.map { f ->
                 val lower = f.name.lowercase()
                 val isEntry = lower in exactEntryNames ||
+                    lower.endsWith(".pck") ||
+                    lower.endsWith(".exe") ||
                     lower.endsWith(".rpa") ||
                     lower.endsWith(".py") ||
                     lower.endsWith(".rpyc")
@@ -586,7 +589,7 @@ private fun StorageBrowserRow(
                 )
             } else if (hasNestedGames) {
                 Text(
-                    text = "Contains RPG Maker / Ren'Py games",
+                    text = "Contains RPG Maker / Ren'Py / Godot games",
                     fontSize = 11.sp,
                     color = M3Tertiary.copy(alpha = 0.85f)
                 )

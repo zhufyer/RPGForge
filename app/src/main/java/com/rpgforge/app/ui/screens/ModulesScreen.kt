@@ -46,8 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rpgforge.app.core.storage.EngineModuleId
+import com.rpgforge.app.core.storage.ModuleDeliveryType
 import com.rpgforge.app.core.storage.ModuleInstallPhase
 import com.rpgforge.app.core.storage.ModuleManager
+import com.rpgforge.app.ui.components.ModuleHybridIcon
 import com.rpgforge.app.ui.theme.AmoledBackground
 import com.rpgforge.app.ui.theme.ForgeAccent
 import com.rpgforge.app.ui.theme.ForgeAccentContainer
@@ -86,22 +88,23 @@ fun ModulesScreen(onStatusMessage: (String) -> Unit) {
         ) {
             Column {
                 Text("Engine Modules", color = M3OnSurface, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("$installedCount of ${EngineModuleId.entries.size} modules installed locally", color = M3OnSurfaceVariant, fontSize = 12.5.sp)
+                Text("$installedCount of ${EngineModuleId.entries.size} modules ready", color = M3OnSurfaceVariant, fontSize = 12.5.sp)
             }
 
-            if (installedCount < EngineModuleId.entries.size) {
+            val missingInApp = EngineModuleId.entries.filter {
+                it.deliveryType == ModuleDeliveryType.ARCHIVE_TAR_GZ && states[it] !is ModuleInstallPhase.Installed
+            }
+            if (missingInApp.isNotEmpty()) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (anyBusy) SurfaceContainerHigh else M3Primary)
                         .clickable(enabled = !anyBusy) {
                             scope.launch {
-                                for (mod in EngineModuleId.entries) {
-                                    if (!ModuleManager.isInstalled(context, mod)) {
-                                        ModuleManager.installModule(context, mod)
-                                    }
+                                for (mod in missingInApp) {
+                                    ModuleManager.installModule(context, mod)
                                 }
-                                onStatusMessage("Engine modules sync complete")
+                                onStatusMessage("Core runtime modules installed")
                             }
                         }
                         .padding(horizontal = 13.dp, vertical = 8.dp)
@@ -109,7 +112,7 @@ fun ModulesScreen(onStatusMessage: (String) -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.DownloadForOffline, null, tint = if (anyBusy) M3OnSurfaceVariant else M3OnPrimary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (anyBusy) "Installing…" else "Install All", color = if (anyBusy) M3OnSurfaceVariant else M3OnPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        Text(if (anyBusy) "Installing…" else "Sync Cores", color = if (anyBusy) M3OnSurfaceVariant else M3OnPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -138,9 +141,9 @@ fun ModulesScreen(onStatusMessage: (String) -> Unit) {
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Single-APK Modular Architecture", color = M3OnSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Modular Multi-Engine Runtime", color = M3OnSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "No external plugin APKs needed. When you launch any game, RPGForge auto-detects its engine and downloads missing modules automatically.",
+                            "RPG Maker, Ren'Py 8/7 & Godot 4/3 modules download automatically on demand with SHA-256 verification.",
                             color = M3OnSurfaceVariant,
                             fontSize = 11.5.sp,
                             lineHeight = 16.sp
@@ -158,7 +161,13 @@ fun ModulesScreen(onStatusMessage: (String) -> Unit) {
                         scope.launch {
                             val res = ModuleManager.installModule(context, mod)
                             res.fold(
-                                onSuccess = { ver -> onStatusMessage("Installed module $ver") },
+                                onSuccess = { ver ->
+                                    if (mod.deliveryType == ModuleDeliveryType.NATIVE_APK) {
+                                        onStatusMessage("Confirm Android install for $ver")
+                                    } else {
+                                        onStatusMessage("Installed module $ver")
+                                    }
+                                },
                                 onFailure = { err -> onStatusMessage("Failed ${mod.targetVersion}: ${err.message}") }
                             )
                         }
@@ -166,7 +175,9 @@ fun ModulesScreen(onStatusMessage: (String) -> Unit) {
                     onDelete = {
                         scope.launch {
                             ModuleManager.deleteModule(context, mod)
-                            onStatusMessage("Removed module ${mod.targetVersion}")
+                            if (mod.deliveryType == ModuleDeliveryType.ARCHIVE_TAR_GZ) {
+                                onStatusMessage("Removed module ${mod.targetVersion}")
+                            }
                         }
                     }
                 )
@@ -187,12 +198,6 @@ private fun ModuleCard(
     val isInstalled = phase is ModuleInstallPhase.Installed
     val isBusy = phase is ModuleInstallPhase.Downloading || phase is ModuleInstallPhase.Extracting
 
-    val accentColor = when (module) {
-        EngineModuleId.RENPY_8 -> Color(0xFFF472B6)
-        EngineModuleId.RENPY_7 -> Color(0xFFD8B4FE)
-        EngineModuleId.RPGMAKER -> Color(0xFF93C5FD)
-    }
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -203,25 +208,7 @@ private fun ModuleCard(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accentColor.copy(alpha = 0.14f))
-                    .border(1.dp, accentColor.copy(alpha = 0.30f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = when (module) {
-                        EngineModuleId.RENPY_8 -> "RP8"
-                        EngineModuleId.RENPY_7 -> "RP7"
-                        EngineModuleId.RPGMAKER -> "RPG"
-                    },
-                    color = accentColor,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-            }
+            ModuleHybridIcon(module = module, size = 46.dp, showVersionBadge = true)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(module.displayName, color = M3OnSurface, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
@@ -248,7 +235,7 @@ private fun ModuleCard(
                             when (phase) {
                                 is ModuleInstallPhase.Installed -> ForgeEmerald
                                 is ModuleInstallPhase.Failed -> M3Error
-                                is ModuleInstallPhase.Downloading, is ModuleInstallPhase.Extracting -> ForgeAccent
+                                is ModuleInstallPhase.Downloading, is ModuleInstallPhase.Extracting, is ModuleInstallPhase.AwaitingInstaller -> ForgeAccent
                                 ModuleInstallPhase.NotInstalled -> M3OnSurfaceVariant.copy(alpha = 0.45f)
                             }
                         )
@@ -259,16 +246,17 @@ private fun ModuleCard(
 
             Text(
                 text = when (phase) {
-                    is ModuleInstallPhase.Installed -> "Installed · ${ModuleManager.formatBytes(phase.sizeBytes)}"
+                    is ModuleInstallPhase.Installed -> if (phase.sizeBytes > 0L) "Installed · ${ModuleManager.formatBytes(phase.sizeBytes)}" else "Installed"
                     is ModuleInstallPhase.Downloading -> if (phase.fraction >= 0f) "${(phase.fraction * 100).toInt()}%" else "Connecting…"
                     is ModuleInstallPhase.Extracting -> "Extracting (${phase.filesExtracted})…"
+                    is ModuleInstallPhase.AwaitingInstaller -> "Confirm Android Install…"
                     is ModuleInstallPhase.Failed -> "Failed"
                     ModuleInstallPhase.NotInstalled -> "Download · ${module.approxSizeLabel}"
                 },
                 color = when (phase) {
                     is ModuleInstallPhase.Installed -> ForgeEmerald
                     is ModuleInstallPhase.Failed -> M3Error
-                    is ModuleInstallPhase.Downloading, is ModuleInstallPhase.Extracting -> ForgeAccent
+                    is ModuleInstallPhase.Downloading, is ModuleInstallPhase.Extracting, is ModuleInstallPhase.AwaitingInstaller -> ForgeAccent
                     ModuleInstallPhase.NotInstalled -> M3OnSurfaceVariant
                 },
                 fontSize = 11.5.sp,
@@ -293,7 +281,7 @@ private fun ModuleCard(
                     )
                 }
             }
-            is ModuleInstallPhase.Extracting -> {
+            is ModuleInstallPhase.Extracting, is ModuleInstallPhase.AwaitingInstaller -> {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
                     color = ForgeEmerald,

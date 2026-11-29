@@ -1,0 +1,728 @@
+package com.rpgforge.app.engine.shared
+
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import java.io.File
+
+data class NativeDrawerAction(
+    val title: String,
+    val subtitle: String = "",
+    val badge: String = "",
+    val onClick: () -> Unit
+)
+
+data class NativeDrawerCallbacks(
+    val gameTitle: String,
+    val engineLabel: String,
+    val moduleVersion: String,
+    val gameDir: String,
+    val quickBarVisible: () -> Boolean,
+    val onToggleQuickBar: (Boolean) -> Unit,
+    val onToggleKeyboard: () -> Unit,
+    val onShowLogs: () -> Unit,
+    val onExitConfirmed: () -> Unit,
+    val onDismissDrawer: () -> Unit,
+    val controlActions: List<NativeDrawerAction>,
+    val settingActions: List<NativeDrawerAction>
+)
+
+/**
+ * Pure Android View implementation of RPGForge v4.0's GameFusion-style Blurred Launch Screen,
+ * Glassmorphic Floating Right-Side In-Game Drawer, and "Exit game?" Confirmation Modal.
+ * Shared across native SDL2 (Ren'Py 8 & 7) and native Godot (4 & 3) engine processes!
+ */
+object NativeGameOverlayHelper {
+
+    private fun dp(activity: Activity, value: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), activity.resources.displayMetrics).toInt()
+
+    private fun dpF(activity: Activity, value: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, activity.resources.displayMetrics)
+
+    fun createLaunchOverlay(
+        activity: Activity,
+        gameTitle: String,
+        engineShortTag: String,
+        accentHex: String,
+        coverPath: String?,
+        fallbackEmblemResId: Int? = null
+    ): FrameLayout {
+        val root = FrameLayout(activity).apply {
+            setBackgroundColor(Color.parseColor("#05070B"))
+            isClickable = true
+            isFocusable = true
+        }
+
+        val coverBitmap = decodeCoverBitmap(coverPath)
+
+        // 1. Blurred Cover Backdrop
+        val bgImage = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0.36f
+            if (coverBitmap != null) {
+                setImageBitmap(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) coverBitmap else downscaleSoft(coverBitmap))
+            } else if (fallbackEmblemResId != null) {
+                setImageResource(fallbackEmblemResId)
+                alpha = 0.20f
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRenderEffect(RenderEffect.createBlurEffect(48f, 48f, Shader.TileMode.CLAMP))
+            }
+        }
+        root.addView(bgImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // 2. Dark Vignette Scrim
+        val vignette = View(activity).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#B506080D"), Color.parseColor("#CC070A10"), Color.parseColor("#E6040508"))
+            )
+        }
+        root.addView(vignette, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        // 3. Center Hero: [Engine Hex Emblem]  ⇄  [Game Cover Icon] + "Game starting..." + Cyan Progress Bar
+        val centerCol = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        val iconsRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val engineBadge = HybridHexBadgeView(activity, engineShortTag, Color.parseColor(accentHex))
+        iconsRow.addView(engineBadge, LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56)))
+
+        val swapTv = TextView(activity).apply {
+            text = "⇄"
+            setTextColor(Color.parseColor("#B8C4D4"))
+            textSize = 20f
+            setPadding(dp(activity, 18), 0, dp(activity, 18), 0)
+        }
+        iconsRow.addView(swapTv)
+
+        val coverFrame = FrameLayout(activity).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(activity, 14f)
+                setColor(Color.parseColor("#141923"))
+                setStroke(dp(activity, 1), Color.parseColor("#33FFFFFF"))
+            }
+            clipToOutline = true
+        }
+        val coverIv = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            if (coverBitmap != null) setImageBitmap(coverBitmap)
+            else if (fallbackEmblemResId != null) setImageResource(fallbackEmblemResId)
+        }
+        coverFrame.addView(coverIv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        iconsRow.addView(coverFrame, LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56)))
+
+        centerCol.addView(iconsRow)
+
+        val startingTv = TextView(activity).apply {
+            text = "Game starting..."
+            setTextColor(Color.parseColor("#E6ECF5"))
+            textSize = 14f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            setPadding(0, dp(activity, 26), 0, dp(activity, 14))
+        }
+        centerCol.addView(startingTv)
+
+        val progressBar = AnimatedCyanBarView(activity)
+        centerCol.addView(progressBar, LinearLayout.LayoutParams(dp(activity, 230), dp(activity, 6)))
+
+        root.addView(
+            centerCol,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        )
+
+        // 4. Bottom-right "Powered by RPGFORGE"
+        val brandCol = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.START
+        }
+        val poweredTv = TextView(activity).apply {
+            text = "Powered by"
+            setTextColor(Color.parseColor("#8C96A6"))
+            textSize = 9.5f
+        }
+        val rfTv = TextView(activity).apply {
+            text = "RPGFORGE"
+            setTextColor(Color.parseColor("#F0F4FA"))
+            textSize = 13.5f
+            letterSpacing = 0.14f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        brandCol.addView(poweredTv)
+        brandCol.addView(rfTv)
+        root.addView(
+            brandCol,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply {
+                marginEnd = dp(activity, 22)
+                bottomMargin = dp(activity, 16)
+            }
+        )
+
+        return root
+    }
+
+    /**
+     * Attaches the sleek GameHub-style floating right-side glassmorphic drawer onto [hostContainer].
+     * Returns the overlay view so callers can dismiss or check visibility.
+     */
+    fun showGlassmorphicDrawer(
+        activity: Activity,
+        hostContainer: FrameLayout,
+        callbacks: NativeDrawerCallbacks
+    ): View {
+        val backdrop = FrameLayout(activity).apply {
+            setBackgroundColor(Color.parseColor("#73000000"))
+            isClickable = true
+            isFocusable = true
+        }
+
+        fun closeDrawer() {
+            hostContainer.removeView(backdrop)
+            callbacks.onDismissDrawer()
+        }
+
+        backdrop.setOnClickListener { closeDrawer() }
+
+        val panel = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isClickable = true
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(activity, 22f)
+                setColor(Color.parseColor("#F410161E"))
+                setStroke(dp(activity, 1), Color.parseColor("#263342"))
+            }
+            clipToOutline = true
+        }
+
+        val rail = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#FF141C25"))
+            setPadding(dp(activity, 10), dp(activity, 14), dp(activity, 10), dp(activity, 14))
+        }
+
+        val detailPane = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14))
+        }
+
+        val detailTitle = TextView(activity).apply {
+            setTextColor(Color.parseColor("#F1F5FA"))
+            textSize = 18f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val detailSub = TextView(activity).apply {
+            text = "${callbacks.gameTitle}  ·  ${callbacks.moduleVersion}"
+            setTextColor(Color.parseColor("#8C99A8"))
+            textSize = 11f
+        }
+        val headerRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val headerTitles = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        headerTitles.addView(detailTitle)
+        headerTitles.addView(detailSub)
+        headerRow.addView(headerTitles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val closeBtn = TextView(activity).apply {
+            text = "✕"
+            setTextColor(Color.parseColor("#8C99A8"))
+            textSize = 15f
+            gravity = Gravity.CENTER
+            background = roundedBox(activity, "#19222D", "#263342", 8f)
+            setOnClickListener { closeDrawer() }
+        }
+        headerRow.addView(closeBtn, LinearLayout.LayoutParams(dp(activity, 30), dp(activity, 30)))
+        detailPane.addView(headerRow)
+
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            setPadding(0, dp(activity, 12), 0, 0)
+        }
+        val detailBody = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        scroll.addView(detailBody)
+        detailPane.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val railViews = mutableListOf<Pair<String, TextView>>()
+        var activeTab = "Controls"
+
+        fun renderTab(tab: String) {
+            activeTab = tab
+            detailTitle.text = tab
+            detailBody.removeAllViews()
+
+            railViews.forEach { (name, tv) ->
+                val active = name == tab
+                tv.setTextColor(Color.parseColor(if (active) "#F1F5FA" else "#8C99A8"))
+                tv.typeface = Typeface.create(Typeface.SANS_SERIF, if (active) Typeface.BOLD else Typeface.NORMAL)
+                tv.background = if (active) roundedBox(activity, "#253240", null, 12f) else null
+            }
+
+            when (tab) {
+                "Controls" -> {
+                    detailBody.addView(buildSwitchCard(
+                        activity,
+                        title = "Quick Controls Bar",
+                        subtitle = "Show floating quick keys at bottom",
+                        checked = callbacks.quickBarVisible()
+                    ) { checked -> callbacks.onToggleQuickBar(checked) })
+
+                    callbacks.controlActions.forEach { act ->
+                        detailBody.addView(buildActionCard(activity, act.title, act.subtitle, act.badge) {
+                            closeDrawer()
+                            act.onClick()
+                        })
+                    }
+                }
+                "Performance" -> {
+                    val rt = Runtime.getRuntime()
+                    val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
+                    val maxMb = rt.maxMemory() / (1024 * 1024)
+                    detailBody.addView(buildTelemetryCard(activity, listOf(
+                        "Engine" to callbacks.engineLabel,
+                        "Module" to callbacks.moduleVersion,
+                        "Heap Memory" to "$usedMb MB / $maxMb MB",
+                        "Storage Path" to File(callbacks.gameDir).name
+                    )))
+                    detailBody.addView(buildActionCard(activity, "View Engine Diagnostics & Logs", "Inspect runtime tracebacks and errors", "Logs") {
+                        closeDrawer()
+                        callbacks.onShowLogs()
+                    })
+                }
+                "Settings" -> {
+                    callbacks.settingActions.forEach { act ->
+                        detailBody.addView(buildActionCard(activity, act.title, act.subtitle, act.badge) {
+                            closeDrawer()
+                            act.onClick()
+                        })
+                    }
+                    detailBody.addView(buildActionCard(activity, "View Engine Logs", "Inspect runtime output & errors", "Logs") {
+                        closeDrawer()
+                        callbacks.onShowLogs()
+                    })
+                }
+            }
+        }
+
+        fun addRailTab(iconGlyph: String, label: String, onClick: () -> Unit): TextView {
+            val tv = TextView(activity).apply {
+                text = "$iconGlyph   $label"
+                setTextColor(Color.parseColor("#8C99A8"))
+                textSize = 13.5f
+                setPadding(dp(activity, 12), dp(activity, 11), dp(activity, 12), dp(activity, 11))
+                setOnClickListener { onClick() }
+            }
+            rail.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(activity, 4)
+            })
+            return tv
+        }
+
+        railViews.add("Controls" to addRailTab("🎮", "Controls") { renderTab("Controls") })
+        railViews.add("Performance" to addRailTab("📈", "Performance") { renderTab("Performance") })
+        railViews.add("Settings" to addRailTab("⚙", "Settings") { renderTab("Settings") })
+        addRailTab("⌨", "Keyboard") {
+            closeDrawer()
+            callbacks.onToggleKeyboard()
+        }
+
+        // Spacer + Divider + Exit
+        rail.addView(View(activity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val divider = View(activity).apply { setBackgroundColor(Color.parseColor("#263342")) }
+        rail.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 1)).apply {
+            setMargins(dp(activity, 8), dp(activity, 6), dp(activity, 8), dp(activity, 8))
+        })
+        addRailTab("↪", "Exit") {
+            showExitConfirmModal(activity, hostContainer, onConfirm = {
+                closeDrawer()
+                callbacks.onExitConfirmed()
+            })
+        }
+
+        panel.addView(rail, LinearLayout.LayoutParams(dp(activity, 148), ViewGroup.LayoutParams.MATCH_PARENT))
+        panel.addView(detailPane, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+
+        val dm = activity.resources.displayMetrics
+        val panelW = (dm.widthPixels * 0.68f).toInt().coerceIn(dp(activity, 380), dp(activity, 540))
+        val panelH = (dm.heightPixels * 0.90f).toInt()
+
+        backdrop.addView(
+            panel,
+            FrameLayout.LayoutParams(panelW, panelH, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = dp(activity, 14)
+            }
+        )
+
+        renderTab("Controls")
+        hostContainer.addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return backdrop
+    }
+
+    /**
+     * Exact Screenshot #3 "Exit game?" centered sleek dark glass modal.
+     */
+    fun showExitConfirmModal(
+        activity: Activity,
+        hostContainer: FrameLayout,
+        onConfirm: () -> Unit,
+        onCancel: () -> Unit = {}
+    ): View {
+        val overlay = FrameLayout(activity).apply {
+            setBackgroundColor(Color.parseColor("#8C000000"))
+            isClickable = true
+            isFocusable = true
+        }
+        fun dismiss() {
+            hostContainer.removeView(overlay)
+            onCancel()
+        }
+        overlay.setOnClickListener { dismiss() }
+
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            background = roundedBox(activity, "#F5111720", "#283442", 22f)
+            setPadding(dp(activity, 22), dp(activity, 20), dp(activity, 22), dp(activity, 20))
+        }
+
+        val topBar = FrameLayout(activity)
+        val titleTv = TextView(activity).apply {
+            text = "Exit game?"
+            setTextColor(Color.parseColor("#F3F6FA"))
+            textSize = 18f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        topBar.addView(titleTv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        val xTv = TextView(activity).apply {
+            text = "✕"
+            setTextColor(Color.parseColor("#8E9AA8"))
+            textSize = 16f
+            setPadding(dp(activity, 6), dp(activity, 2), dp(activity, 2), dp(activity, 2))
+            setOnClickListener { dismiss() }
+        }
+        topBar.addView(xTv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
+        card.addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val bodyTv = TextView(activity).apply {
+            text = "Unsaved game data may be lost"
+            setTextColor(Color.parseColor("#D5DCE6"))
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(activity, 24), 0, dp(activity, 28))
+        }
+        card.addView(bodyTv)
+
+        val btnRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        val cancelBtn = TextView(activity).apply {
+            text = "Cancel"
+            setTextColor(Color.parseColor("#E6ECF4"))
+            textSize = 14f
+            gravity = Gravity.CENTER
+            background = roundedBox(activity, "#1D242E", "#333F4E", 12f)
+            setOnClickListener { dismiss() }
+        }
+        btnRow.addView(cancelBtn, LinearLayout.LayoutParams(0, dp(activity, 44), 1f).apply { marginEnd = dp(activity, 12) })
+
+        val confirmBtn = TextView(activity).apply {
+            text = "Confirm"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#2DB6FF"), Color.parseColor("#0E7AE2"))
+            ).apply {
+                cornerRadius = dpF(activity, 12f)
+                setStroke(dp(activity, 1), Color.parseColor("#8856C9FF"))
+            }
+            setOnClickListener {
+                hostContainer.removeView(overlay)
+                onConfirm()
+            }
+        }
+        btnRow.addView(confirmBtn, LinearLayout.LayoutParams(0, dp(activity, 44), 1f))
+
+        card.addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        overlay.addView(card, FrameLayout.LayoutParams(dp(activity, 340), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        hostContainer.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        return overlay
+    }
+
+    private fun buildSwitchCard(
+        activity: Activity,
+        title: String,
+        subtitle: String,
+        checked: Boolean,
+        onToggle: (Boolean) -> Unit
+    ): View {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBox(activity, "#19222D", "#263342", 14f)
+            setPadding(dp(activity, 13), dp(activity, 11), dp(activity, 13), dp(activity, 11))
+        }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(activity).apply {
+            text = title
+            setTextColor(Color.parseColor("#F1F5FA"))
+            textSize = 13.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        })
+        col.addView(TextView(activity).apply {
+            text = subtitle
+            setTextColor(Color.parseColor("#8C99A8"))
+            textSize = 11f
+        })
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val sw = Switch(activity).apply {
+            isChecked = checked
+            setOnCheckedChangeListener { _, isChecked -> onToggle(isChecked) }
+        }
+        row.addView(sw)
+        row.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(activity, 8)
+        }
+        return row
+    }
+
+    private fun buildActionCard(
+        activity: Activity,
+        title: String,
+        subtitle: String,
+        badge: String,
+        onClick: () -> Unit
+    ): View {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBox(activity, "#19222D", "#263342", 14f)
+            setPadding(dp(activity, 13), dp(activity, 11), dp(activity, 13), dp(activity, 11))
+            setOnClickListener { onClick() }
+        }
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(activity).apply {
+            text = title
+            setTextColor(Color.parseColor("#F1F5FA"))
+            textSize = 13.5f
+        })
+        if (subtitle.isNotBlank()) {
+            col.addView(TextView(activity).apply {
+                text = subtitle
+                setTextColor(Color.parseColor("#8C99A8"))
+                textSize = 11f
+            })
+        }
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (badge.isNotBlank()) {
+            row.addView(TextView(activity).apply {
+                text = badge
+                setTextColor(Color.parseColor("#22B8FF"))
+                textSize = 11f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 4))
+                background = roundedBox(activity, "#152D3D", null, 8f)
+            })
+        }
+        row.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(activity, 8)
+        }
+        return row
+    }
+
+    private fun buildTelemetryCard(activity: Activity, rows: List<Pair<String, String>>): View {
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBox(activity, "#19222D", "#263342", 14f)
+            setPadding(dp(activity, 13), dp(activity, 11), dp(activity, 13), dp(activity, 11))
+        }
+        rows.forEachIndexed { idx, (k, v) ->
+            val r = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                if (idx > 0) setPadding(0, dp(activity, 6), 0, 0)
+            }
+            r.addView(TextView(activity).apply {
+                text = k
+                setTextColor(Color.parseColor("#8C99A8"))
+                textSize = 12f
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(TextView(activity).apply {
+                text = v
+                setTextColor(Color.parseColor("#F1F5FA"))
+                textSize = 12.5f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            })
+            box.addView(r)
+        }
+        box.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(activity, 8)
+        }
+        return box
+    }
+
+    private fun roundedBox(activity: Activity, fillHex: String, strokeHex: String?, radiusDp: Float): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpF(activity, radiusDp)
+            setColor(Color.parseColor(fillHex))
+            if (strokeHex != null) setStroke(dp(activity, 1), Color.parseColor(strokeHex))
+        }
+
+    private fun decodeCoverBitmap(path: String?): Bitmap? {
+        if (path.isNullOrBlank()) return null
+        val f = File(path)
+        if (!f.isFile) return null
+        return runCatching {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
+            BitmapFactory.decodeFile(f.absolutePath, opts)
+        }.getOrNull()
+    }
+
+    private fun downscaleSoft(src: Bitmap): Bitmap =
+        runCatching { Bitmap.createScaledBitmap(src, 48, 48, true) }.getOrDefault(src)
+
+    /**
+     * Forged titanium hexagonal emblem badge drawn natively on Canvas for Launch Screen.
+     */
+    private class HybridHexBadgeView(
+        activity: Activity,
+        private val tag: String,
+        private val accent: Int
+    ) : View(activity) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            val r = minOf(w, h) * 0.46f
+
+            val hex = Path()
+            for (i in 0..5) {
+                val a = Math.toRadians((60 * i - 90).toDouble())
+                val x = cx + r * kotlin.math.cos(a).toFloat()
+                val y = cy + r * kotlin.math.sin(a).toFloat()
+                if (i == 0) hex.moveTo(x, y) else hex.lineTo(x, y)
+            }
+            hex.close()
+
+            fillPaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#18212E"), Color.parseColor("#0B0F17"), Shader.TileMode.CLAMP)
+            canvas.drawPath(hex, fillPaint)
+
+            strokePaint.strokeWidth = w * 0.065f
+            strokePaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#B8C4D4"), accent, Shader.TileMode.CLAMP)
+            canvas.drawPath(hex, strokePaint)
+
+            textPaint.textSize = h * 0.28f
+            val fm = textPaint.fontMetrics
+            canvas.drawText(tag, cx, cy - (fm.ascent + fm.descent) * 0.5f, textPaint)
+        }
+    }
+
+    /**
+     * Smooth 60fps glowing cyan segmented progress pill (exact Screenshot #1 animation).
+     */
+    private class AnimatedCyanBarView(activity: Activity) : View(activity) {
+        private var phase = 0f
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2B313C") }
+        private val segPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rect = RectF()
+        private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1500L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                phase = it.animatedValue as Float
+                invalidate()
+            }
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (!animator.isStarted) animator.start()
+        }
+
+        override fun onDetachedFromWindow() {
+            animator.cancel()
+            super.onDetachedFromWindow()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val r = h * 0.5f
+            rect.set(0f, 0f, w, h)
+            canvas.drawRoundRect(rect, r, r, trackPaint)
+
+            segPaint.shader = LinearGradient(0f, 0f, w, 0f, Color.parseColor("#06B6D4"), Color.parseColor("#22E5FF"), Shader.TileMode.CLAMP)
+
+            val seg1W = w * 0.28f
+            val seg2W = w * 0.14f
+            drawSeg(canvas, phase * (w + seg1W) - seg1W, seg1W, w, h, r)
+            drawSeg(canvas, ((phase + 0.52f) % 1f) * (w + seg2W) - seg2W, seg2W, w, h, r)
+        }
+
+        private fun drawSeg(canvas: Canvas, startX: Float, segW: Float, w: Float, h: Float, r: Float) {
+            val left = startX.coerceIn(0f, w)
+            val right = (startX + segW).coerceIn(0f, w)
+            if (right - left > 2f) {
+                rect.set(left, 0f, right, h)
+                canvas.drawRoundRect(rect, r, r, segPaint)
+            }
+        }
+    }
+}

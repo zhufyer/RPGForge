@@ -66,6 +66,7 @@ import com.rpgforge.app.core.storage.SafPathResolver
 import com.rpgforge.app.core.storage.SettingsStore
 import com.rpgforge.app.core.storage.ShortcutHelper
 import com.rpgforge.app.engine.easyrpg.EasyRpgPlayerActivity
+import com.rpgforge.app.engine.godot.GodotRuntimeBridge
 import com.rpgforge.app.engine.renpy.RenpyLaunchOptions
 import com.rpgforge.app.engine.renpy.RenpyRuntimeBridge
 import com.rpgforge.app.engine.rgss.RgssPlayerActivity
@@ -186,7 +187,7 @@ fun RpgForgeApp(
                 res.fold(
                     onSuccess = { list ->
                         if (list.isEmpty()) {
-                            statusBanner = "No RPG Maker or Ren'Py projects detected in ${File(resolvedPath).name}. Add manually:"
+                            statusBanner = "No RPG Maker, Ren'Py, or Godot projects detected in ${File(resolvedPath).name}. Add manually:"
                             pendingManualPick = PendingManualPick(resolvedPath, resolvedPath, "", false, EngineType.RMMZ, null)
                         } else {
                             statusBanner = "Found ${list.size} game(s) in ${File(resolvedPath).name}"
@@ -409,7 +410,7 @@ fun RpgForgeApp(
                             res.fold(
                                 onSuccess = { list ->
                                     if (list.isEmpty()) {
-                                        statusBanner = "No RPG Maker or Ren'Py projects found in ${chosenDir.name}. Add manually:"
+                                        statusBanner = "No RPG Maker, Ren'Py, or Godot projects found in ${chosenDir.name}. Add manually:"
                                         pendingManualPick = PendingManualPick(chosenDir.absolutePath, chosenDir.absolutePath, "", false, EngineType.RMMZ, null)
                                     } else {
                                         statusBanner = "Found ${list.size} game(s) in ${chosenDir.name}"
@@ -492,6 +493,7 @@ private fun launchGameActivity(context: Context, game: GameEntry, prefs: AppPref
             title = game.title,
             rootPath = game.rootPath,
             engineLabel = game.engineType.shortLabel,
+            coverPath = game.coverImagePath,
             nwjsShim = prefs.nwjsShimEnabled,
             showGamepad = prefs.showVirtualGamepadByDefault,
             errorGuard = prefs.errorGuardEnabled,
@@ -510,6 +512,7 @@ private fun launchGameActivity(context: Context, game: GameEntry, prefs: AppPref
             engineType = game.engineType,
             gameTitle = game.title,
             gameRootPath = game.rootPath,
+            coverPath = game.coverImagePath,
             options = RenpyLaunchOptions(
                 renderer = prefs.renpyRenderer,
                 hardwareVideo = prefs.renpyHardwareVideo,
@@ -517,6 +520,10 @@ private fun launchGameActivity(context: Context, game: GameEntry, prefs: AppPref
                 autoSaveOnPause = prefs.renpyAutoSaveOnPause,
                 isolatedSaves = prefs.renpyIsolatedSaves
             )
+        )
+        game.engineType.isGodotEngine -> GodotRuntimeBridge.createLaunchIntent(
+            context = context,
+            game = game
         )
         else -> EasyRpgPlayerActivity.createIntent(
             context = context,
