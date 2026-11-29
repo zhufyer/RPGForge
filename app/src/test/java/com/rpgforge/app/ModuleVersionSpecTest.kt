@@ -310,6 +310,37 @@ class ModuleVersionSpecTest {
         assertEquals(patchedSc, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchGl2ShaderCachePySource(patchedSc))
     }
 
+    @Test
+    fun astWithNullPatcherWorksOnRealRenpy8SourceAndIsIdempotent() {
+        val archive = File("/home/user/rf-modules/renpy8-v1.0.0.tar.gz")
+        if (!archive.isFile) return
+        var astSrc: String? = null
+        org.kamranzafar.jtar.TarInputStream(
+            java.util.zip.GZIPInputStream(java.io.BufferedInputStream(java.io.FileInputStream(archive)))
+        ).use { tis ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val entry = tis.nextEntry ?: break
+                val name = entry.name?.trimStart('/') ?: continue
+                if (name == "renpy/ast.py") {
+                    val out = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val n = tis.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                    }
+                    astSrc = out.toString("UTF-8")
+                    break
+                }
+            }
+        }
+        assertNotNull("ast.py missing in renpy8 tarball", astSrc)
+        val patched = com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchAstPySource(astSrc!!)
+        assertTrue("ast.py was not patched", patched != astSrc)
+        assertTrue(patched.contains("if self.expr is not None:"))
+        assertEquals(patched, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchAstPySource(patched))
+    }
+
     private fun buildSyntheticPck(formatVersion: Int, major: Int, minor: Int, patch: Int): ByteArray {
         val buf = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
         buf.put('G'.code.toByte()).put('D'.code.toByte()).put('P'.code.toByte()).put('C'.code.toByte())

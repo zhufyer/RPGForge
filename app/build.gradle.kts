@@ -15,7 +15,7 @@ android {
         applicationId = "com.rpgforge.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 107
+        versionCode = 108
         versionName = "1.0.0"
 
         ndk {

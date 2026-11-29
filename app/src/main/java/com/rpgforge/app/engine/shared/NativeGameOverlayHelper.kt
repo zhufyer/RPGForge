@@ -47,7 +47,8 @@ data class NativeDrawerCallbacks(
     val onExitConfirmed: () -> Unit,
     val onDismissDrawer: () -> Unit,
     val controlActions: List<NativeDrawerAction>,
-    val settingActions: List<NativeDrawerAction>
+    val settingActions: List<NativeDrawerAction>,
+    val onBuildDataTab: ((LinearLayout, () -> Unit) -> Unit)? = null
 )
 
 /**
@@ -314,6 +315,10 @@ object NativeGameOverlayHelper {
                         })
                     }
                 }
+                "Data" -> {
+                    detailTitle.text = "Data & Cheats"
+                    callbacks.onBuildDataTab?.invoke(detailBody, ::closeDrawer)
+                }
                 "Performance" -> {
                     val rt = Runtime.getRuntime()
                     val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
@@ -359,6 +364,9 @@ object NativeGameOverlayHelper {
         }
 
         railViews.add("Controls" to addRailTab("🎮", "Controls") { renderTab("Controls") })
+        if (callbacks.onBuildDataTab != null) {
+            railViews.add("Data" to addRailTab("⚡", "Data") { renderTab("Data") })
+        }
         railViews.add("Performance" to addRailTab("📈", "Performance") { renderTab("Performance") })
         railViews.add("Settings" to addRailTab("⚙", "Settings") { renderTab("Settings") })
         addRailTab("⌨", "Keyboard") {

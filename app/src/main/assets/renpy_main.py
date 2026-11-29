@@ -310,10 +310,22 @@ def predefined_searchpath(commondir):
         except Exception:
             pass
 
-    # Expose config.glsl_version for Ren'Py 8.6+ scripts running on Ren'Py 8.5.3
+    # Expose Ren'Py 8.6+ config defaults for scripts running on Ren'Py 8.5.3
     try:
-        if not hasattr(renpy.config, "glsl_version"):
-            renpy.config.glsl_version = 100
+        _cfg_defaults = {
+            "glsl_version": 100,
+            "use_menu_text_filter": True,
+            "predict_shaders": False,
+            "gl_program_cache": True,
+            "auto_image_alt": False,
+            "auto_screenreader_voicing": False,
+            "failed_save_dump": False,
+            "preload_threads": 1,
+            "preload_thread_autocap": True,
+        }
+        for _ck, _cv in _cfg_defaults.items():
+            if not hasattr(renpy.config, _ck):
+                setattr(renpy.config, _ck, _cv)
     except Exception:
         pass
 
@@ -322,6 +334,533 @@ def predefined_searchpath(commondir):
         searchpath.append(commondir)
     _boot_log("searchpath -> " + " | ".join(searchpath))
     return searchpath
+
+
+# ==============================================================================
+# RPGForge Live Ren'Py Bridge (Controls + Real-Time Variable/Persistent Editor)
+# ==============================================================================
+_RPGFORGE_BRIDGE_STARTED = False
+
+_STORE_SKIP_NAMES = set([
+    "renpy", "store", "config", "style", "gui", "theme", "persistent",
+    "preferences", "build", "define", "default", "layout", "ui", "im", "anim",
+    "audio", "music", "sound", "voice", "movie", "layeredimage", "textshader",
+    "alt", "narrator", "adv", "nvl", "extend", "centered", "vcentered",
+    "absolute", "position", "color", "Color", "Matrix", "Transform", "Fixed",
+    "VBox", "HBox", "Grid", "Frame", "Solid", "Text", "Image", "Live2D",
+    "Null", "Window", "Button", "TextButton", "ImageButton", "Bar", "Viewport",
+    "DynamicDisplayable", "ConditionSwitch", "ShowingSwitch", "AlphaBlend",
+    "Dissolve", "Fade", "Pixellate", "MoveTransition", "CropMove", "ImageDissolve",
+    "AlphaDissolve", "ComposeTransition", "MultipleTransition", "Pause",
+    "Return", "Jump", "Call", "ShowMenu", "HideInterface", "MainMenu", "Quit",
+    "Start", "Function", "SetVariable", "ToggleVariable", "SetField", "ToggleField",
+    "SetDict", "ToggleDict", "Notify", "Play", "Stop", "Queue", "QuickSave",
+    "QuickLoad", "FileSave", "FileLoad", "FileDelete", "Rollback", "RollForward",
+    "Skip", "Preference", "Language", "ToggleScreen", "Show", "Hide", "ShowTransient",
+    "OpenURL", "With", "Confirm", "InvertSelected", "SelectedIf", "SensitiveIf",
+    "NullAction", "Help", "Screenshot", "MouseMove", "EditFile", "AddToSet",
+    "RemoveFromSet", "ToggleSetMembership", "CycleDict", "CycleField",
+    "CycleLocalVariable", "CycleScreenVariable", "CycleVariable", "SetLocalVariable",
+    "SetScreenVariable", "ToggleLocalVariable", "ToggleScreenVariable",
+    "CaptureFocus", "ClearFocus", "ToggleFocus", "GetTooltip", "Tooltip",
+    "Gallery", "MusicRoom", "Replay", "EndReplay", "Character", "ADVCharacter",
+    "NVLCharacter", "DynamicCharacter", "Speaker", "SuppressOverlay", "NoRollback",
+    "Python", "init_offset", "menu", "say", "input", "pause", "voice_can_replay",
+    "voice_replay", "voice_sustain", "main_menu", "suppress_overlay", "save_name",
+    "mouse_visible", "quick_menu", "default_mouse",
+])
+
+_PERSISTENT_SKIP_PREFIXES = (
+    "_seen_", "_file_", "_preferences", "_virtual_size", "_changed",
+    "_clear", "_autoload", "_update_", "_language", "_style_preferences",
+    "_set_preferences", "_gamepad_",
+)
+
+
+def _is_str_type(v):
+    if sys.version_info[0] >= 3:
+        return isinstance(v, str)
+    return isinstance(v, (str, unicode))  # noqa: F821
+
+
+def _is_int_type(v):
+    if isinstance(v, bool):
+        return False
+    if sys.version_info[0] >= 3:
+        return isinstance(v, int)
+    return isinstance(v, (int, long))  # noqa: F821
+
+
+def _primitive_entry(scope, path, v):
+    if isinstance(v, bool):
+        return {"scope": scope, "path": path, "type": "bool", "value": bool(v)}
+    if _is_int_type(v):
+        return {"scope": scope, "path": path, "type": "int", "value": int(v)}
+    if isinstance(v, float):
+        if v != v or v in (float("inf"), float("-inf")):
+            return None
+        return {"scope": scope, "path": path, "type": "float", "value": round(v, 4)}
+    if _is_str_type(v):
+        if len(v) > 200:
+            return None
+        return {"scope": scope, "path": path, "type": "str", "value": v}
+    return None
+
+
+def _is_inspectable_game_object(v):
+    if v is None or isinstance(v, (bool, int, float, list, tuple, set, dict)):
+        return False
+    if _is_str_type(v):
+        return False
+    if callable(v) or isinstance(v, type):
+        return False
+    mod = getattr(type(v), "__module__", "") or ""
+    if mod.startswith("renpy.") or mod in ("builtins", "__builtin__", "types", "sys", "os", "re"):
+        # Allow renpy.revertable.RevertableObject subclasses created by games
+        if not (mod.startswith("renpy.revertable") or mod == "store" or mod.startswith("store.")):
+            return False
+    return hasattr(v, "__dict__") and isinstance(getattr(v, "__dict__", None), dict)
+
+
+def _run_on_renpy_main(fn, timeout=2.5):
+    import threading
+    try:
+        import renpy  # @UnresolvedImport
+    except Exception:
+        return fn()
+
+    invoker = getattr(renpy, "invoke_in_main_thread", None)
+    # Only invoke_in_main_thread once interface is actually up and running
+    iface = getattr(getattr(renpy, "game", None), "interface", None)
+    if invoker is None or iface is None or not getattr(iface, "started", False):
+        return fn()
+
+    done = threading.Event()
+    box = [None, None]
+
+    def _wrapped():
+        try:
+            box[0] = fn()
+        except Exception as exc:
+            box[1] = exc
+        finally:
+            done.set()
+
+    try:
+        invoker(_wrapped)
+        if done.wait(timeout):
+            if box[1] is not None:
+                raise box[1]
+            return box[0]
+    except Exception:
+        pass
+
+    return fn()
+
+
+def _bridge_get_status():
+    import renpy  # @UnresolvedImport
+    prefs = getattr(getattr(renpy, "game", None), "preferences", None)
+    return {
+        "ok": True,
+        "renpy_version": str(getattr(renpy, "version_only", "")),
+        "developer": bool(getattr(renpy.config, "developer", False)),
+        "skipping": bool(getattr(renpy.config, "skipping", None)),
+        "auto_mode": bool(getattr(prefs, "afm_enable", False)) if prefs else False,
+        "skip_unseen": bool(getattr(prefs, "skip_unseen", False)) if prefs else False,
+        "rollback_enabled": bool(getattr(renpy.config, "rollback_enabled", True)),
+        "in_menu": bool(getattr(renpy.store, "_in_replay", False) or getattr(renpy.store, "main_menu", False)),
+    }
+
+
+def _bridge_run_action(action_name):
+    import renpy  # @UnresolvedImport
+
+    def _do():
+        prefs = getattr(getattr(renpy, "game", None), "preferences", None)
+        notify = getattr(renpy, "notify", None)
+
+        def _msg(text):
+            if callable(notify):
+                try:
+                    notify(text)
+                except Exception:
+                    pass
+            return {"ok": True, "message": text}
+
+        if action_name == "quick_save":
+            try:
+                renpy.quick_save()
+            except Exception:
+                renpy.save("quick-1", extra_info="Quick Save")
+            return _msg("Quick Saved")
+
+        if action_name == "quick_load":
+            try:
+                renpy.quick_load()
+            except Exception:
+                renpy.load("quick-1")
+            return _msg("Quick Loaded")
+
+        if action_name == "game_menu":
+            try:
+                if getattr(renpy.store, "_menu", False):
+                    renpy.run(renpy.store.Return())
+                else:
+                    renpy.run(renpy.store.ShowMenu())
+            except Exception:
+                renpy.show_screen("save")
+            return {"ok": True, "message": "Menu toggled"}
+
+        if action_name == "rollback":
+            try:
+                renpy.config.rollback_enabled = True
+            except Exception:
+                pass
+            renpy.rollback(force=True, checkpoints=1, defer=True)
+            return {"ok": True, "message": "Rollback"}
+
+        if action_name == "advance":
+            try:
+                import pygame_sdl2 as _pg  # @UnresolvedImport
+                _pg.event.post(_pg.event.Event(_pg.KEYDOWN, key=_pg.K_SPACE, mod=0, unicode=" ", scancode=44))
+                _pg.event.post(_pg.event.Event(_pg.KEYUP, key=_pg.K_SPACE, mod=0, unicode=" ", scancode=44))
+            except Exception:
+                try:
+                    renpy.exports.end_interaction(True)
+                except Exception:
+                    pass
+            return {"ok": True, "message": "Advance"}
+
+        if action_name == "toggle_skip":
+            cur = getattr(renpy.config, "skipping", None)
+            renpy.config.skipping = None if cur else "fast"
+            try:
+                renpy.restart_interaction()
+            except Exception:
+                pass
+            return _msg("Skip: OFF" if cur else "Skip: ON")
+
+        if action_name == "toggle_auto":
+            if prefs is not None:
+                cur = bool(getattr(prefs, "afm_enable", False))
+                prefs.afm_enable = not cur
+                if not cur and getattr(prefs, "afm_time", 0) <= 0:
+                    prefs.afm_time = 10
+                try:
+                    renpy.restart_interaction()
+                except Exception:
+                    pass
+                return _msg("Auto-Read: OFF" if cur else "Auto-Read: ON")
+            return {"ok": False, "error": "Preferences not ready"}
+
+        if action_name == "hide_ui":
+            try:
+                renpy.run(renpy.store.HideInterface())
+            except Exception:
+                import pygame_sdl2 as _pg  # @UnresolvedImport
+                _pg.event.post(_pg.event.Event(_pg.KEYDOWN, key=_pg.K_h, mod=0, unicode="h", scancode=11))
+                _pg.event.post(_pg.event.Event(_pg.KEYUP, key=_pg.K_h, mod=0, unicode="h", scancode=11))
+            return {"ok": True, "message": "Hide UI"}
+
+        if action_name == "console":
+            renpy.config.console = True
+            renpy.config.developer = True
+            try:
+                c = getattr(getattr(renpy, "console", None), "console", None)
+                if c is not None and hasattr(c, "enter"):
+                    c.enter()
+                else:
+                    renpy.run(renpy.store.ToggleScreen("_console"))
+            except Exception:
+                try:
+                    renpy.run(renpy.store.ToggleScreen("_console"))
+                except Exception:
+                    pass
+            return _msg("Console opened")
+
+        if action_name == "toggle_developer":
+            cur = bool(getattr(renpy.config, "developer", False))
+            renpy.config.developer = not cur
+            if not cur:
+                renpy.config.console = True
+            try:
+                renpy.restart_interaction()
+            except Exception:
+                pass
+            return _msg("Developer Mode: OFF" if cur else "Developer Mode: ON")
+
+        if action_name == "toggle_skip_unseen":
+            if prefs is not None:
+                cur = bool(getattr(prefs, "skip_unseen", False))
+                prefs.skip_unseen = not cur
+                try:
+                    renpy.restart_interaction()
+                except Exception:
+                    pass
+                return _msg("Skip Unseen: OFF" if cur else "Skip Unseen: ON")
+            return {"ok": False, "error": "Preferences not ready"}
+
+        if action_name == "unlock_rollback":
+            renpy.config.rollback_enabled = True
+            renpy.config.hard_rollback_limit = 256
+            renpy.config.rollback_length = 256
+            try:
+                renpy.restart_interaction()
+            except Exception:
+                pass
+            return _msg("Rollback Unlocked")
+
+        return {"ok": False, "error": "Unknown action: " + str(action_name)}
+
+    return _run_on_renpy_main(_do)
+
+
+def _bridge_list_vars(scope="store", query=""):
+    import renpy  # @UnresolvedImport
+
+    q = (query or "").strip().lower()
+    show_private = q.startswith("_")
+    items = []
+
+    def _collect_container(sc, prefix, mapping):
+        if not isinstance(mapping, dict):
+            return
+        count = 0
+        for k, v in list(mapping.items()):
+            if not _is_str_type(k):
+                continue
+            if not show_private and k.startswith("_"):
+                continue
+            if sc == "store" and not prefix and k in _STORE_SKIP_NAMES:
+                continue
+            if sc == "persistent" and not prefix and any(k.startswith(p) for p in _PERSISTENT_SKIP_PREFIXES):
+                continue
+            full_path = k if not prefix else (prefix + "." + k)
+            entry = _primitive_entry(sc, full_path, v)
+            if entry is not None:
+                if not q or q in full_path.lower():
+                    items.append(entry)
+                continue
+
+            # 1 level deep into game dicts and game state objects (player.money, stats['love'], etc.)
+            if not prefix:
+                if isinstance(v, dict) and 0 < len(v) <= 80:
+                    for dk, dv in list(v.items()):
+                        if not _is_str_type(dk):
+                            continue
+                        if not show_private and dk.startswith("_"):
+                            continue
+                        dpath = "%s[%r]" % (k, dk)
+                        dentry = _primitive_entry(sc, dpath, dv)
+                        if dentry is not None and (not q or q in dpath.lower()):
+                            items.append(dentry)
+                elif _is_inspectable_game_object(v):
+                    obj_dict = getattr(v, "__dict__", {})
+                    if 0 < len(obj_dict) <= 80:
+                        for ak, av in list(obj_dict.items()):
+                            if not _is_str_type(ak) or (not show_private and ak.startswith("_")):
+                                continue
+                            apath = "%s.%s" % (k, ak)
+                            aentry = _primitive_entry(sc, apath, av)
+                            if aentry is not None and (not q or q in apath.lower()):
+                                items.append(aentry)
+            count += 1
+            if count > 4000:
+                break
+
+    if scope in ("store", "all"):
+        st = getattr(renpy, "store", None)
+        if st is not None:
+            _collect_container("store", "", getattr(st, "__dict__", {}))
+
+    if scope in ("persistent", "all"):
+        pers = getattr(getattr(renpy, "game", None), "persistent", None)
+        if pers is not None:
+            _collect_container("persistent", "", getattr(pers, "__dict__", {}))
+
+    type_order = {"int": 0, "float": 1, "bool": 2, "str": 3}
+    items.sort(key=lambda x: (type_order.get(x["type"], 9), x["path"].lower()))
+    total = len(items)
+    return {"ok": True, "total": total, "items": items[:250]}
+
+
+def _bridge_set_var(scope, path, var_type, raw_value):
+    import renpy  # @UnresolvedImport
+
+    def _do():
+        if var_type == "bool":
+            if isinstance(raw_value, bool):
+                val = raw_value
+            else:
+                val = str(raw_value).strip().lower() in ("1", "true", "yes", "on")
+        elif var_type == "int":
+            val = int(float(raw_value))
+        elif var_type == "float":
+            val = float(raw_value)
+        else:
+            val = str(raw_value)
+
+        root = renpy.game.persistent if scope == "persistent" else renpy.store
+
+        # Handle dict path: container['key']
+        if "[" in path and path.endswith("]"):
+            base, rest = path.split("[", 1)
+            key_repr = rest[:-1]
+            if (key_repr.startswith("'") and key_repr.endswith("'")) or (
+                key_repr.startswith('"') and key_repr.endswith('"')
+            ):
+                key = key_repr[1:-1]
+            else:
+                key = key_repr
+            container = getattr(root, base)
+            container[key] = val
+        elif "." in path:
+            parts = path.split(".")
+            obj = root
+            for p in parts[:-1]:
+                obj = getattr(obj, p)
+            setattr(obj, parts[-1], val)
+        else:
+            setattr(root, path, val)
+
+        if scope == "persistent":
+            try:
+                renpy.save_persistent()
+            except Exception:
+                pass
+
+        try:
+            renpy.restart_interaction()
+        except Exception:
+            pass
+
+        return {"ok": True, "path": path, "value": val}
+
+    return _run_on_renpy_main(_do)
+
+
+def _bridge_exec_code(code):
+    import renpy  # @UnresolvedImport
+
+    def _do():
+        env = renpy.store.__dict__
+        src = (code or "").strip()
+        if not src:
+            return {"ok": False, "error": "Empty command"}
+        try:
+            res = eval(src, env)
+            out = repr(res)
+        except SyntaxError:
+            exec(compile(src, "<rpgforge>", "exec"), env)
+            out = "Executed OK"
+        try:
+            renpy.restart_interaction()
+        except Exception:
+            pass
+        return {"ok": True, "output": out[:500]}
+
+    return _run_on_renpy_main(_do)
+
+
+def _start_rpgforge_bridge():
+    global _RPGFORGE_BRIDGE_STARTED
+    if _RPGFORGE_BRIDGE_STARTED:
+        return
+    _RPGFORGE_BRIDGE_STARTED = True
+
+    import json
+    import threading
+    if sys.version_info[0] >= 3:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from socketserver import ThreadingMixIn
+        from urllib.parse import urlparse, parse_qs
+    else:
+        from BaseHTTPServer import BaseHTTPRequestHandler, HTTPServer
+        from SocketServer import ThreadingMixIn
+        from urlparse import urlparse, parse_qs
+
+    class _ThreadedHTTPServer(ThreadingMixIn, HTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+
+    class _BridgeHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            pass
+
+        def _send_json(self, code, payload):
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_json_body(self):
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            if length <= 0:
+                return {}
+            raw = self.rfile.read(length).decode("utf-8", "replace")
+            return json.loads(raw) if raw.strip() else {}
+
+        def do_GET(self):
+            try:
+                parsed = urlparse(self.path)
+                if parsed.path == "/status":
+                    self._send_json(200, _bridge_get_status())
+                elif parsed.path == "/vars":
+                    qs = parse_qs(parsed.query)
+                    scope = (qs.get("scope", ["store"])[0] or "store").strip()
+                    q = (qs.get("q", [""])[0] or "").strip()
+                    self._send_json(200, _bridge_list_vars(scope=scope, query=q))
+                else:
+                    self._send_json(404, {"ok": False, "error": "Not found"})
+            except Exception as e:
+                self._send_json(500, {"ok": False, "error": str(e)})
+
+        def do_POST(self):
+            try:
+                parsed = urlparse(self.path)
+                data = self._read_json_body()
+                if parsed.path == "/action":
+                    self._send_json(200, _bridge_run_action(data.get("action", "")))
+                elif parsed.path == "/set_var":
+                    self._send_json(200, _bridge_set_var(
+                        scope=data.get("scope", "store"),
+                        path=data.get("path", ""),
+                        var_type=data.get("type", "str"),
+                        raw_value=data.get("value", ""),
+                    ))
+                elif parsed.path == "/exec":
+                    self._send_json(200, _bridge_exec_code(data.get("code", "")))
+                else:
+                    self._send_json(404, {"ok": False, "error": "Not found"})
+            except Exception as e:
+                self._send_json(500, {"ok": False, "error": str(e)})
+
+    try:
+        server = _ThreadedHTTPServer(("127.0.0.1", 0), _BridgeHandler)
+        port = server.server_address[1]
+        pub = os.environ.get("ANDROID_PUBLIC", "")
+        if pub:
+            try:
+                with open(os.path.join(pub, "rpgforge_renpy_bridge.port"), "w") as f:
+                    f.write(str(port))
+            except Exception:
+                pass
+        try:
+            from jnius import autoclass
+            act = autoclass("org.renpy.android.PythonSDLActivity").mActivity
+            if act is not None and hasattr(act, "setRenpyBridgePort"):
+                act.setRenpyBridgePort(int(port))
+        except Exception:
+            pass
+        t = threading.Thread(target=server.serve_forever)
+        t.daemon = True
+        t.start()
+        _boot_log("RPGForge Live Ren'Py Bridge listening on 127.0.0.1:" + str(port))
+    except Exception as e:
+        _boot_log("RPGForge Live Ren'Py Bridge failed to start: " + str(e))
 
 
 android = ("ANDROID_PRIVATE" in os.environ)
@@ -372,6 +911,8 @@ def main():
                 _boot_log("Patched built-in _renpy.__file__ = 'built-in'")
         except Exception as _re:
             _boot_log("_renpy pre-check note: %s" % (_re,))
+
+        _start_rpgforge_bridge()
 
         _boot_log("Importing renpy.bootstrap...")
         import renpy.bootstrap
