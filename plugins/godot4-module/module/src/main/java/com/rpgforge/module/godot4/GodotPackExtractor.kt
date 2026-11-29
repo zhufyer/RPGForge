@@ -123,10 +123,10 @@ object GodotPackExtractor {
                 reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch} (pack v${meta.formatVersion}). Please run it with the RPGForge Godot 3 module."
             )
         }
-        if (meta.major > 4 || (meta.major == 4 && meta.minor > 5)) {
+        if (meta.major > 4 || (meta.major == 4 && meta.minor > 7)) {
             return LaunchTarget.Error(
                 title = "Newer Godot Version Required",
-                reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch}, which is newer than the Godot 4.5.2 runtime in this module."
+                reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch}, which is newer than the Godot 4.7.2 runtime in this module."
             )
         }
         return LaunchTarget.MainPack(file.absolutePath, meta)

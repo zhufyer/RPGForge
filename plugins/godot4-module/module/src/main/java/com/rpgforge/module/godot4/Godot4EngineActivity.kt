@@ -52,7 +52,6 @@ class Godot4EngineActivity : Activity() {
         when (val target = GodotPackExtractor.resolveTarget(gameDir, entryFile)) {
             is GodotPackExtractor.LaunchTarget.MainPack -> {
                 val cmdArgs = arrayOf(
-                    "--use_apk_expansion",
                     "--main-pack",
                     target.pckPath,
                     "--rendering-driver",
@@ -63,7 +62,6 @@ class Godot4EngineActivity : Activity() {
             }
             is GodotPackExtractor.LaunchTarget.ProjectDir -> {
                 val cmdArgs = arrayOf(
-                    "--use_apk_expansion",
                     "--path",
                     target.dirPath,
                     "--rendering-driver",

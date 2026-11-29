@@ -117,6 +117,6 @@
     <rect x="20" y="158" width="264" height="44" rx="12" fill="#0E1726" stroke="#1E293B" stroke-width="1"/>
     <circle cx="42" cy="180" r="6.5" fill="#478CBF"/>
     <text x="60" y="185" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#F1F5F9">Godot</text>
-    <text x="268" y="185" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="12" fill="#94A3B8">4.5 · 3.6</text>
+    <text x="268" y="185" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="12" fill="#94A3B8">4.7 · 3.6</text>
   </g>
 </svg>

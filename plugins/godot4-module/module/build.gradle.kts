@@ -11,7 +11,7 @@ android {
         applicationId = "com.rpgforge.module.godot4"
         minSdk = 26
         targetSdk = 35
-        versionCode = 100
+        versionCode = 101
         versionName = "1.0.0"
 
         ndk {
