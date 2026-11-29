@@ -310,6 +310,13 @@ def predefined_searchpath(commondir):
         except Exception:
             pass
 
+    # Expose config.glsl_version for Ren'Py 8.6+ scripts running on Ren'Py 8.5.3
+    try:
+        if not hasattr(renpy.config, "glsl_version"):
+            renpy.config.glsl_version = 100
+    except Exception:
+        pass
+
     searchpath = [renpy.config.gamedir]
     if commondir and os.path.isdir(commondir):
         searchpath.append(commondir)

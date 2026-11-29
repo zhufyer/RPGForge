@@ -189,6 +189,42 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         }.onFailure {
             Log.w("RPGForgeRenPy", "Failed to patch loader.py: ${it.message}")
         }
+
+        // Patch renpy/gl2/live2d.py: search RPGFORGE_NATIVE_LIB_DIR for libLive2DCubismCore.so
+        // and fix upstream Ren'Py 8.5.3 bug where failed load swallowed the exception and SIGSEGV'd.
+        runCatching {
+            val l2d = File(privateDir, "renpy/gl2/live2d.py")
+            if (l2d.isFile) {
+                val orig = l2d.readText()
+                val patched = patchLive2dPySource(orig)
+                if (patched != orig) {
+                    l2d.writeText(patched)
+                    File(privateDir, "renpy/gl2/live2d.pyc").delete()
+                    File(privateDir, "renpy/gl2/live2d.pyo").delete()
+                    File(privateDir, "renpy/gl2/__pycache__").deleteRecursively()
+                }
+            }
+        }.onFailure {
+            Log.w("RPGForgeRenPy", "Failed to patch renpy/gl2/live2d.py: ${it.message}")
+        }
+
+        // Patch renpy/gl2/gl2shadercache.py: backport Ren'Py 8.6 glsl=/default_* kwargs,
+        // GLSL 300->100 translation, and guard non-string kwargs so register_shader never crashes with TypeError.
+        runCatching {
+            val sc = File(privateDir, "renpy/gl2/gl2shadercache.py")
+            if (sc.isFile) {
+                val orig = sc.readText()
+                val patched = patchGl2ShaderCachePySource(orig)
+                if (patched != orig) {
+                    sc.writeText(patched)
+                    File(privateDir, "renpy/gl2/gl2shadercache.pyc").delete()
+                    File(privateDir, "renpy/gl2/gl2shadercache.pyo").delete()
+                    File(privateDir, "renpy/gl2/__pycache__").deleteRecursively()
+                }
+            }
+        }.onFailure {
+            Log.w("RPGForgeRenPy", "Failed to patch renpy/gl2/gl2shadercache.py: ${it.message}")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -332,6 +368,12 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
 
     override fun onPreparePythonExtra(privateDir: File, publicDir: File) {
         Log.i("RPGForgeRenPy", "Injecting env for $gameTitle ($moduleVersionLabel) -> $gameDir")
+        // Preload bundled Live2D Cubism Core 5-r.5 so SDL_LoadObject("libLive2DCubismCore.so") always succeeds
+        runCatching { System.loadLibrary("Live2DCubismCore") }
+            .onSuccess { Log.i("RPGForgeRenPy", "Preloaded libLive2DCubismCore.so") }
+            .onFailure { Log.i("RPGForgeRenPy", "libLive2DCubismCore.so not loaded for ABI: ${it.message}") }
+
+        nativeSetEnv("RPGFORGE_NATIVE_LIB_DIR", applicationInfo.nativeLibraryDir)
         nativeSetEnv("RPGFORGE_GAME_DIR", gameDir)
         nativeSetEnv("RPGFORGE_GAME_TITLE", gameTitle)
         nativeSetEnv("RPGFORGE_ISOLATED_SAVES", if (isolatedSaves) "1" else "0")
@@ -863,6 +905,286 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 "                        sys.path.append(basedir)\n"
             if (src.contains(oldIns2)) {
                 src = src.replace(oldIns2, newIns2)
+            }
+
+            return src
+        }
+
+        internal fun patchLive2dPySource(input: String): String {
+            if (input.contains("# RPGFORGE_LIVE2D_PATCH")) return input
+            var src = input
+
+            // Exact Ren'Py 8.5.3 block in renpy/gl2/live2d.py (missing `raise` in except block)
+            val oldBlock8 =
+                "    if dll != \"builtin\":\n" +
+                "        fn = os.path.join(os.path.dirname(sys.executable), dll)\n" +
+                "        if os.path.exists(fn):\n" +
+                "            dll = fn\n" +
+                "\n" +
+                "    dll = dll.encode(\"utf-8\")\n" +
+                "\n" +
+                "    try:\n" +
+                "        if not renpy.gl2.live2dmodel.load(dll):  # type: ignore\n" +
+                "            raise Exception(\"Could not load Live2D. {} was not found.\".format(dll))\n" +
+                "    except Exception as e:\n" +
+                "        e.add_note(\"Live2D Cubism 5.3 or later is required.\")\n" +
+                "\n" +
+                "\n" +
+                "    did_onetime_init = True"
+
+            val newBlock =
+                "    # RPGFORGE_LIVE2D_PATCH\n" +
+                "    _candidates = []\n" +
+                "    if dll != \"builtin\":\n" +
+                "        _native_dir = os.environ.get(\"RPGFORGE_NATIVE_LIB_DIR\", \"\")\n" +
+                "        if _native_dir:\n" +
+                "            _nfn = os.path.join(_native_dir, dll)\n" +
+                "            if os.path.exists(_nfn):\n" +
+                "                _candidates.append(_nfn)\n" +
+                "        _efn = os.path.join(os.path.dirname(sys.executable), dll)\n" +
+                "        if os.path.exists(_efn) and _efn not in _candidates:\n" +
+                "            _candidates.append(_efn)\n" +
+                "    _candidates.append(dll)\n" +
+                "\n" +
+                "    _loaded = False\n" +
+                "    _last_err = None\n" +
+                "    for _cand in _candidates:\n" +
+                "        try:\n" +
+                "            if renpy.gl2.live2dmodel.load(_cand.encode(\"utf-8\")):  # type: ignore\n" +
+                "                _loaded = True\n" +
+                "                break\n" +
+                "        except Exception as _e:\n" +
+                "            _last_err = _e\n" +
+                "\n" +
+                "    if not _loaded:\n" +
+                "        _err = _last_err or Exception(\"Could not load Live2D. {} was not found.\".format(dll))\n" +
+                "        if hasattr(_err, \"add_note\"):\n" +
+                "            _err.add_note(\"Live2D Cubism 5.3 or later is required.\")\n" +
+                "        raise _err\n" +
+                "\n" +
+                "    did_onetime_init = True"
+
+            if (src.contains(oldBlock8)) {
+                src = src.replace(oldBlock8, newBlock)
+            } else {
+                // Also support Ren'Py 7.7.1 renpy/gl2/live2d.py layout
+                val oldBlock7 =
+                    "    if dll != \"builtin\":\n" +
+                    "        fn = os.path.join(os.path.dirname(sys.executable), dll)\n" +
+                    "        if os.path.exists(fn):\n" +
+                    "            dll = fn\n" +
+                    "\n" +
+                    "    dll = dll.encode(\"utf-8\")\n" +
+                    "\n" +
+                    "    if not renpy.gl2.live2dmodel.load(dll):\n" +
+                    "        raise Exception(\"Could not load Live2D. {} was not found.\".format(dll))\n" +
+                    "\n" +
+                    "    did_onetime_init = True"
+                if (src.contains(oldBlock7)) {
+                    src = src.replace(oldBlock7, newBlock)
+                }
+            }
+
+            return src
+        }
+
+        internal fun patchGl2ShaderCachePySource(input: String): String {
+            if (input.contains("# RPGFORGE_SHADER_COMPAT_PATCH")) return input
+            var src = input
+
+            val oldInit =
+                "    def __init__(\n" +
+                "        self, name, variables=\"\", vertex_functions=\"\", fragment_functions=\"\", private_uniforms=False, **kwargs\n" +
+                "    ):\n" +
+                "        if not re.match(r\"^[\\w\\.]+$\", name):\n" +
+                "            raise Exception(\n" +
+                "                \"The shader name {!r} contains an invalid character. Shader names are limited to ASCII alphanumeric characters, _, and .\".format(\n" +
+                "                    name\n" +
+                "                )\n" +
+                "            )\n" +
+                "\n" +
+                "        self.name = name\n" +
+                "        shader_part[name] = self\n" +
+                "\n" +
+                "        self.vertex_functions = vertex_functions\n" +
+                "        self.fragment_functions = fragment_functions\n" +
+                "\n" +
+                "        # A list of priority, text pairs for each section of the vertex and fragment shaders.\n" +
+                "        self.vertex_parts = []\n" +
+                "        self.fragment_parts = []\n" +
+                "\n" +
+                "        # Sets of (storage, type, name) tuples, where storage is one of 'uniform', 'attribute', or 'varying',\n" +
+                "        self.vertex_variables = set()\n" +
+                "        self.fragment_variables = set()\n" +
+                "\n" +
+                "        # A map from variable name to type.\n" +
+                "        self.variable_types = {}\n" +
+                "\n" +
+                "        # A sets of variable names used in the vertex and fragments shader.\n" +
+                "        vertex_used = set()\n" +
+                "        fragment_used = set()\n" +
+                "\n" +
+                "        self.uniforms = []\n" +
+                "\n" +
+                "        for k, v in kwargs.items():\n" +
+                "            shader, _, priority = k.partition(\"_\")\n" +
+                "\n" +
+                "            v = self.substitute_name(v)\n" +
+                "\n" +
+                "            if not priority:\n" +
+                "                # Trigger error handling.\n" +
+                "                shader = None\n" +
+                "\n" +
+                "            try:\n" +
+                "                priority = int(priority)\n" +
+                "            except Exception:\n" +
+                "                shader = None\n" +
+                "\n" +
+                "            if shader == \"vertex\":\n" +
+                "                parts = self.vertex_parts\n" +
+                "                used = vertex_used\n" +
+                "            elif shader == \"fragment\":\n" +
+                "                parts = self.fragment_parts\n" +
+                "                used = fragment_used\n" +
+                "            else:\n" +
+                "                raise Exception(\"Keyword arguments to ShaderPart must be of the form {vertex,fragment}_{priority}.\")\n" +
+                "\n" +
+                "            parts.append((priority, name, v))\n" +
+                "\n" +
+                "            for m in re.finditer(r\"\\b\\w+\\b\", v):\n" +
+                "                used.add(m.group(0))\n" +
+                "\n" +
+                "        variables = self.substitute_name(variables)\n" +
+                "\n" +
+                "        for l in variables.split(\"\\n\"):\n" +
+                "            l = l.partition(\"//\")[0]\n" +
+                "            l = l.strip()\n" +
+                "            if not l:\n" +
+                "                continue\n" +
+                "\n" +
+                "            v = renpy.gl2.gl2shader.Variable(self.name, l)"
+
+            val newInit =
+                "    # RPGFORGE_SHADER_COMPAT_PATCH\n" +
+                "    @staticmethod\n" +
+                "    def _rpgforge_to_gles100(text):\n" +
+                "        if not isinstance(text, str) or not text:\n" +
+                "            return text\n" +
+                "        text = re.sub(r\"(?<![\\w.])fragment_color\\b\", \"gl_FragColor\", text)\n" +
+                "        text = re.sub(r\"(?<![\\w.])textureProjLod\\s*\\(\", \"texture2DProjLod(\", text)\n" +
+                "        text = re.sub(r\"(?<![\\w.])textureLod\\s*\\(\", \"texture2DLod(\", text)\n" +
+                "        text = re.sub(r\"(?<![\\w.])textureProj\\s*\\(\", \"texture2DProj(\", text)\n" +
+                "        text = re.sub(r\"(?<![\\w.])texture\\s*\\(\", \"texture2D(\", text)\n" +
+                "        return text\n" +
+                "\n" +
+                "    def __init__(\n" +
+                "        self, name, variables=\"\", vertex_functions=\"\", fragment_functions=\"\", private_uniforms=False, glsl=None, **kwargs\n" +
+                "    ):\n" +
+                "        if not re.match(r\"^[\\w\\.]+$\", name):\n" +
+                "            raise Exception(\n" +
+                "                \"The shader name {!r} contains an invalid character. Shader names are limited to ASCII alphanumeric characters, _, and .\".format(\n" +
+                "                    name\n" +
+                "                )\n" +
+                "            )\n" +
+                "\n" +
+                "        self.name = name\n" +
+                "        shader_part[name] = self\n" +
+                "        self.declared_glsl = glsl\n" +
+                "        self.uniform_defaults = {}\n" +
+                "\n" +
+                "        _modern = (glsl in (300, 330))\n" +
+                "        if not _modern:\n" +
+                "            _probe = [vertex_functions, fragment_functions] + [x for x in kwargs.values() if isinstance(x, str)]\n" +
+                "            if any(re.search(r\"(?<![\\w.])fragment_color\\b\", s) for s in _probe if isinstance(s, str)):\n" +
+                "                _modern = True\n" +
+                "\n" +
+                "        vertex_functions = self.substitute_name(vertex_functions) if isinstance(vertex_functions, str) else \"\"\n" +
+                "        fragment_functions = self.substitute_name(fragment_functions) if isinstance(fragment_functions, str) else \"\"\n" +
+                "        if _modern:\n" +
+                "            vertex_functions = self._rpgforge_to_gles100(vertex_functions)\n" +
+                "            fragment_functions = self._rpgforge_to_gles100(fragment_functions)\n" +
+                "\n" +
+                "        self.vertex_functions = vertex_functions\n" +
+                "        self.fragment_functions = fragment_functions\n" +
+                "\n" +
+                "        # A list of priority, text pairs for each section of the vertex and fragment shaders.\n" +
+                "        self.vertex_parts = []\n" +
+                "        self.fragment_parts = []\n" +
+                "\n" +
+                "        # Sets of (storage, type, name) tuples, where storage is one of 'uniform', 'attribute', or 'varying',\n" +
+                "        self.vertex_variables = set()\n" +
+                "        self.fragment_variables = set()\n" +
+                "\n" +
+                "        # A map from variable name to type.\n" +
+                "        self.variable_types = {}\n" +
+                "\n" +
+                "        # A sets of variable names used in the vertex and fragments shader.\n" +
+                "        vertex_used = set()\n" +
+                "        fragment_used = set()\n" +
+                "\n" +
+                "        for m in re.finditer(r\"\\b\\w+\\b\", self.vertex_functions):\n" +
+                "            vertex_used.add(m.group(0))\n" +
+                "        for m in re.finditer(r\"\\b\\w+\\b\", self.fragment_functions):\n" +
+                "            fragment_used.add(m.group(0))\n" +
+                "\n" +
+                "        self.uniforms = []\n" +
+                "\n" +
+                "        for k, v in kwargs.items():\n" +
+                "            if k.startswith(\"default_\"):\n" +
+                "                self.uniform_defaults[self.expand_name(k[len(\"default_\"):])] = v\n" +
+                "                continue\n" +
+                "\n" +
+                "            if not isinstance(v, str):\n" +
+                "                # Gracefully ignore non-string metadata kwargs (e.g. Ren'Py 8.6 numeric options)\n" +
+                "                continue\n" +
+                "\n" +
+                "            shader, _, priority = k.partition(\"_\")\n" +
+                "\n" +
+                "            v = self.substitute_name(v)\n" +
+                "            if _modern:\n" +
+                "                v = self._rpgforge_to_gles100(v)\n" +
+                "\n" +
+                "            if not priority:\n" +
+                "                # Trigger error handling.\n" +
+                "                shader = None\n" +
+                "\n" +
+                "            try:\n" +
+                "                priority = int(priority)\n" +
+                "            except Exception:\n" +
+                "                shader = None\n" +
+                "\n" +
+                "            if shader == \"vertex\":\n" +
+                "                parts = self.vertex_parts\n" +
+                "                used = vertex_used\n" +
+                "            elif shader == \"fragment\":\n" +
+                "                parts = self.fragment_parts\n" +
+                "                used = fragment_used\n" +
+                "            else:\n" +
+                "                raise Exception(\"Keyword arguments to ShaderPart must be of the form {vertex,fragment}_{priority}.\")\n" +
+                "\n" +
+                "            parts.append((priority, name, v))\n" +
+                "\n" +
+                "            for m in re.finditer(r\"\\b\\w+\\b\", v):\n" +
+                "                used.add(m.group(0))\n" +
+                "\n" +
+                "        variables = self.substitute_name(variables) if isinstance(variables, str) else \"\"\n" +
+                "\n" +
+                "        for l in variables.split(\"\\n\"):\n" +
+                "            l = l.partition(\"//\")[0]\n" +
+                "            l = l.strip()\n" +
+                "            if not l:\n" +
+                "                continue\n" +
+                "\n" +
+                "            l = re.sub(r\"^(?:flat|smooth|centroid)\\s+\", \"\", l)\n" +
+                "            if l.startswith(\"in \"):\n" +
+                "                l = \"attribute \" + l[3:]\n" +
+                "            elif l.startswith(\"out \"):\n" +
+                "                l = \"varying \" + l[4:]\n" +
+                "\n" +
+                "            v = renpy.gl2.gl2shader.Variable(self.name, l)"
+
+            if (src.contains(oldInit)) {
+                src = src.replace(oldInit, newInit)
             }
 
             return src

@@ -273,6 +273,8 @@ object RenpySessionTracker {
                 val line = extractLastExceptionLine(combinedError)
                 "Missing Python module or incompatible engine version ($line). Try $altName if this is an older/newer game."
             }
+            "could not load live2d" in low || "liblive2dcubismcore" in low || "live2dmodel" in low ->
+                "Live2D native library error (requires arm64-v8a Cubism 5.3+ Core). Check log below."
             "register_shader" in low || "gl2shadercache" in low || "shader" in low && "error" in low -> {
                 val line = extractLastExceptionLine(combinedError)
                 "Game shader / OpenGL ES 2 error: $line"

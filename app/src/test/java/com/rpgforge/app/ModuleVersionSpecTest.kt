@@ -268,6 +268,48 @@ class ModuleVersionSpecTest {
         assertTrue(scriptErr.contains("TypeError"))
     }
 
+    @Test
+    fun live2dAndShaderPatchersWorkOnRealRenpy8SourcesAndAreIdempotent() {
+        val archive = File("/home/user/rf-modules/renpy8-v1.0.0.tar.gz")
+        if (!archive.isFile) return
+        var live2dSrc: String? = null
+        var shaderSrc: String? = null
+        org.kamranzafar.jtar.TarInputStream(
+            java.util.zip.GZIPInputStream(java.io.BufferedInputStream(java.io.FileInputStream(archive)))
+        ).use { tis ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val entry = tis.nextEntry ?: break
+                val name = entry.name?.trimStart('/') ?: continue
+                if (name == "renpy/gl2/live2d.py" || name == "renpy/gl2/gl2shadercache.py") {
+                    val out = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val n = tis.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                    }
+                    if (name == "renpy/gl2/live2d.py") live2dSrc = out.toString("UTF-8")
+                    if (name == "renpy/gl2/gl2shadercache.py") shaderSrc = out.toString("UTF-8")
+                }
+            }
+        }
+        assertNotNull("live2d.py missing in renpy8 tarball", live2dSrc)
+        assertNotNull("gl2shadercache.py missing in renpy8 tarball", shaderSrc)
+
+        val patchedL2d = com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchLive2dPySource(live2dSrc!!)
+        assertTrue("live2d.py was not patched", patchedL2d != live2dSrc)
+        assertTrue(patchedL2d.contains("RPGFORGE_NATIVE_LIB_DIR"))
+        assertTrue(patchedL2d.contains("raise _err"))
+        assertEquals(patchedL2d, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchLive2dPySource(patchedL2d))
+
+        val patchedSc = com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchGl2ShaderCachePySource(shaderSrc!!)
+        assertTrue("gl2shadercache.py was not patched", patchedSc != shaderSrc)
+        assertTrue(patchedSc.contains("glsl=None"))
+        assertTrue(patchedSc.contains("default_"))
+        assertTrue(patchedSc.contains("_rpgforge_to_gles100"))
+        assertEquals(patchedSc, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchGl2ShaderCachePySource(patchedSc))
+    }
+
     private fun buildSyntheticPck(formatVersion: Int, major: Int, minor: Int, patch: Int): ByteArray {
         val buf = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
         buf.put('G'.code.toByte()).put('D'.code.toByte()).put('P'.code.toByte()).put('C'.code.toByte())
