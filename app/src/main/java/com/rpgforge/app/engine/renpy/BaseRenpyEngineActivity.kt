@@ -6,10 +6,12 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -27,6 +29,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.rpgforge.app.R
+import com.rpgforge.app.core.detector.GameDetector
+import com.rpgforge.app.core.model.EngineType
+import com.rpgforge.app.core.storage.EngineModuleId
+import com.rpgforge.app.core.storage.ModuleManager
+import com.rpgforge.app.core.storage.SafPathResolver
 import com.rpgforge.app.engine.shared.NativeDrawerAction
 import com.rpgforge.app.engine.shared.NativeDrawerCallbacks
 import com.rpgforge.app.engine.shared.NativeGameOverlayHelper
@@ -45,20 +52,164 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     private var devConsole: Boolean = true
     private var autoSavePause: Boolean = true
     private var isolatedSaves: Boolean = true
+    private var forceEngineVersion: Boolean = false
 
     private var loadingOverlay: FrameLayout? = null
     private var quickBarView: View? = null
     private var menuFabView: View? = null
     private var activeDrawerView: View? = null
     private val uiHandler = Handler(Looper.getMainLooper())
+    @Volatile
     private var presplashHidden = false
+    @Volatile
+    private var showingErrorDialog = false
+    private var skipProcessKillOnDestroy = false
 
     abstract val moduleVersionLabel: String
     abstract val engineShortBadge: String
     abstract val engineAccentHex: String
 
+    private fun resolveGameRootDir(raw: String): File? {
+        if (raw.isBlank()) return null
+        var f = File(raw)
+        if (f.isFile) f = f.parentFile ?: return null
+        if (!f.isDirectory) return null
+        if (f.name.equals("game", ignoreCase = true) && !File(f, "game").isDirectory) {
+            val parent = f.parentFile
+            if (parent != null && parent.isDirectory) return parent
+        }
+        return f
+    }
+
+    /**
+     * Syncs our latest bundled renpy_main.py bootloader and patches bootstrap.py / loader.py
+     * inside the already-extracted module dir so existing installs get the fix immediately.
+     */
+    private fun syncRenpyBootloader(privateDir: File) {
+        runCatching {
+            val bundledMain = assets.open("renpy_main.py").bufferedReader().use { it.readText() }
+            val targetMain = File(privateDir, "main.py")
+            if (!targetMain.isFile || runCatching { targetMain.readText() }.getOrNull() != bundledMain) {
+                targetMain.writeText(bundledMain)
+            }
+            File(privateDir, "main.pyo").delete()
+            File(privateDir, "main.pyc").delete()
+        }.onFailure {
+            Log.w("RPGForgeRenPy", "Failed to sync renpy_main.py: ${it.message}")
+        }
+
+        // Patch renpy/bootstrap.py so a PC game's desktop renpy/ folder never shadows our Android renpy_base
+        runCatching {
+            val bs = File(privateDir, "renpy/bootstrap.py")
+            if (bs.isFile) {
+                var src = bs.readText()
+                var changed = false
+
+                val oldMkdir =
+                    "    # Make game/ on Android.\n" +
+                    "    if renpy.android:\n" +
+                    "        if not os.path.exists(basedir + \"/game\"):\n" +
+                    "            os.mkdir(basedir + \"/game\", 0o777)\n"
+                val newMkdir =
+                    "    # Make game/ on Android.\n" +
+                    "    if renpy.android:\n" +
+                    "        if not os.path.exists(basedir + \"/game\"):\n" +
+                    "            try:\n" +
+                    "                os.mkdir(basedir + \"/game\", 0o777)\n" +
+                    "            except OSError:\n" +
+                    "                pass\n"
+                if (src.contains(oldMkdir)) {
+                    src = src.replace(oldMkdir, newMkdir)
+                    changed = true
+                }
+
+                val oldIns1 = "    sys.path.insert(0, basedir)\n"
+                val newIns1 =
+                    "    if os.path.abspath(basedir) == os.path.abspath(renpy_base):\n" +
+                    "        sys.path.insert(0, basedir)\n" +
+                    "    elif basedir not in sys.path:\n" +
+                    "        sys.path.append(basedir)\n"
+                if (src.contains(oldIns1)) {
+                    src = src.replace(oldIns1, newIns1)
+                    changed = true
+                }
+
+                val oldIns2 =
+                    "                sys.path = list(original_sys_path)\n" +
+                    "                if basedir not in sys.path:\n" +
+                    "                    sys.path.insert(0, basedir)\n"
+                val newIns2 =
+                    "                sys.path = list(original_sys_path)\n" +
+                    "                if os.path.abspath(basedir) == os.path.abspath(renpy_base):\n" +
+                    "                    if basedir not in sys.path:\n" +
+                    "                        sys.path.insert(0, basedir)\n" +
+                    "                else:\n" +
+                    "                    if renpy_base not in sys.path:\n" +
+                    "                        sys.path.insert(0, renpy_base)\n" +
+                    "                    if basedir not in sys.path:\n" +
+                    "                        sys.path.append(basedir)\n"
+                if (src.contains(oldIns2)) {
+                    src = src.replace(oldIns2, newIns2)
+                    changed = true
+                }
+
+                if (changed) {
+                    bs.writeText(src)
+                    File(privateDir, "renpy/bootstrap.pyc").delete()
+                    File(privateDir, "renpy/bootstrap.pyo").delete()
+                    File(privateDir, "renpy/__pycache__").deleteRecursively()
+                }
+            }
+        }.onFailure {
+            Log.w("RPGForgeRenPy", "Failed to patch bootstrap.py: ${it.message}")
+        }
+
+        // Guard android.apk.APK calls in renpy/loader.py
+        runCatching {
+            val ld = File(privateDir, "renpy/loader.py")
+            if (ld.isFile) {
+                var src = ld.readText()
+                var changed = false
+                val target8 = "    apks.append(android.apk.APK(prefix=\"assets/x-renpy/x-common/\"))\n"
+                if (src.contains(target8) && !src.contains("    try:\n        apks.append(android.apk.APK(prefix=\"assets/x-renpy/x-common/\"))")) {
+                    src = src.replace(
+                        target8,
+                        "    try:\n        apks.append(android.apk.APK(prefix=\"assets/x-renpy/x-common/\"))\n    except Exception:\n        pass\n"
+                    )
+                    changed = true
+                }
+                val target7 =
+                    "    if renpy.config.renpy_base == renpy.config.basedir:\n" +
+                    "        # Read the game data from the APKs.\n\n" +
+                    "        apks.append(android.apk.APK(prefix='assets/x-game/'))\n" +
+                    "        game_apks.append(apks[0])\n\n" +
+                    "    apks.append(android.apk.APK(prefix='assets/x-renpy/x-common/'))"
+                if (src.contains(target7)) {
+                    src = src.replace(
+                        target7,
+                        "    try:\n" +
+                        "        if renpy.config.renpy_base == renpy.config.basedir and not os.environ.get('RPGFORGE_GAME_DIR'):\n" +
+                        "            apks.append(android.apk.APK(prefix='assets/x-game/'))\n" +
+                        "            game_apks.append(apks[0])\n" +
+                        "        apks.append(android.apk.APK(prefix='assets/x-renpy/x-common/'))\n" +
+                        "    except Exception:\n" +
+                        "        pass"
+                    )
+                    changed = true
+                }
+                if (changed) {
+                    ld.writeText(src)
+                    File(privateDir, "renpy/loader.pyc").delete()
+                    File(privateDir, "renpy/loader.pyo").delete()
+                }
+            }
+        }.onFailure {
+            Log.w("RPGForgeRenPy", "Failed to patch loader.py: ${it.message}")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        gameDir = intent.getStringExtra(EXTRA_GAME_DIR).orEmpty()
+        val rawGameDir = intent.getStringExtra(EXTRA_GAME_DIR).orEmpty()
         gameTitle = intent.getStringExtra(EXTRA_GAME_TITLE)?.takeIf { it.isNotBlank() } ?: "Ren'Py Game"
         coverPath = intent.getStringExtra(EXTRA_COVER_PATH).orEmpty()
         rendererPref = intent.getStringExtra(EXTRA_RENDERER) ?: "auto"
@@ -66,6 +217,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         devConsole = intent.getBooleanExtra(EXTRA_DEV_CONSOLE, true)
         autoSavePause = intent.getBooleanExtra(EXTRA_AUTOSAVE_PAUSE, true)
         isolatedSaves = intent.getBooleanExtra(EXTRA_ISOLATED_SAVES, true)
+        forceEngineVersion = intent.getBooleanExtra(EXTRA_FORCE_ENGINE_VERSION, false)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -74,28 +226,116 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             }
         }
 
+        // 1. Storage permission preflight (Android 11+ external game directories)
+        val isExternalPath = rawGameDir.startsWith("/storage/") || rawGameDir.startsWith("/sdcard/")
+        if (isExternalPath && !SafPathResolver.hasFullStorageAccess(this)) {
+            super.onCreate(savedInstanceState)
+            showStoragePermissionDialog()
+            return
+        }
+
+        val resolvedRoot = resolveGameRootDir(rawGameDir)
+        gameDir = resolvedRoot?.absolutePath ?: rawGameDir
+
         val privateDir = File(filesDir, "rf_modules/${getModuleSubdir()}")
-        if (!File(privateDir, "main.py").isFile || gameDir.isBlank() || !File(gameDir).isDirectory) {
+        if (!File(privateDir, "main.py").isFile || resolvedRoot == null || !resolvedRoot.isDirectory) {
             super.onCreate(savedInstanceState)
             Toast.makeText(
                 this,
-                if (gameDir.isBlank()) "Game folder missing." else "Module $moduleVersionLabel is not installed.",
+                if (resolvedRoot == null) "Game folder missing: $rawGameDir" else "Module $moduleVersionLabel is not installed.",
                 Toast.LENGTH_LONG
             ).show()
             finish()
             return
         }
 
+        // 2. Verify actual read access on game directory (catches scoped-storage blocks cleanly)
+        val probeDir = File(resolvedRoot, "game").takeIf { it.isDirectory } ?: resolvedRoot
+        if (probeDir.listFiles() == null) {
+            super.onCreate(savedInstanceState)
+            showStoragePermissionDialog()
+            return
+        }
+
+        // 3. Auto-recheck Ren'Py 7 vs 8 mismatch for games imported under older detection logic
+        if (!forceEngineVersion) {
+            val detected = GameDetector.detectRenpyVersionForRoot(resolvedRoot)
+            val thisIsRenpy7 = getModuleSubdir() == EngineModuleId.RENPY_7.dirName
+            if (detected == EngineType.RENPY_7 && !thisIsRenpy7 && ModuleManager.isInstalled(this, EngineModuleId.RENPY_7)) {
+                Log.i("RPGForgeRenPy", "Auto-routing Ren'Py 7 game to Renpy7EngineActivity: $gameDir")
+                skipProcessKillOnDestroy = true
+                super.onCreate(savedInstanceState)
+                launchAlternateRenpyEngine(targetRenpy7 = true)
+                return
+            } else if (detected == EngineType.RENPY_8 && thisIsRenpy7 && ModuleManager.isInstalled(this, EngineModuleId.RENPY_8)) {
+                Log.i("RPGForgeRenPy", "Auto-routing Ren'Py 8 game to Renpy8EngineActivity: $gameDir")
+                skipProcessKillOnDestroy = true
+                super.onCreate(savedInstanceState)
+                launchAlternateRenpyEngine(targetRenpy7 = false)
+                return
+            }
+        }
+
+        // 4. Keep on-device bootloader & bootstrap.py/loader.py up to date
+        syncRenpyBootloader(privateDir)
+
         super.onCreate(savedInstanceState)
         applyImmersiveFullscreen()
         installRpgForgeOverlays()
 
         uiHandler.postDelayed({
-            if (!presplashHidden && !isFinishing) {
+            if (!presplashHidden && !isFinishing && !showingErrorDialog) {
                 hideLoadingOverlay()
                 checkAndReportStartupError()
             }
         }, 12_000L)
+    }
+
+    private fun showStoragePermissionDialog() {
+        showingErrorDialog = true
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Storage Access Required")
+            .setMessage("RPGForge needs All Files Access to read external Ren'Py game files at:\n$gameDir")
+            .setCancelable(false)
+            .setPositiveButton("Open Settings") { _, _ ->
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } else {
+                        startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                        )
+                    }
+                }
+                finish()
+            }
+            .setNegativeButton("Close") { _, _ -> finish() }
+            .show()
+    }
+
+    private fun launchAlternateRenpyEngine(targetRenpy7: Boolean) {
+        val opts = RenpyLaunchOptions(
+            renderer = rendererPref,
+            hardwareVideo = hwVideo,
+            devConsoleCheats = devConsole,
+            autoSaveOnPause = autoSavePause,
+            isolatedSaves = isolatedSaves
+        )
+        val targetIntent = if (targetRenpy7) {
+            Renpy7EngineActivity.createIntent(this, gameTitle, gameDir, opts, coverPath.ifBlank { null })
+        } else {
+            Renpy8EngineActivity.createIntent(this, gameTitle, gameDir, opts, coverPath.ifBlank { null })
+        }.apply {
+            putExtra(EXTRA_FORCE_ENGINE_VERSION, true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(targetIntent)
+        finish()
     }
 
     override fun onPreparePythonExtra(privateDir: File, publicDir: File) {
@@ -109,16 +349,35 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         nativeSetEnv("RENPY_GL_VSYNC", "1")
         nativeSetEnv("SDL_ANDROID_BLOCK_ON_PAUSE", "0")
 
-        when (rendererPref.lowercase()) {
-            "gles2", "gl2" -> nativeSetEnv("RENPY_RENDERER", "gles2")
-            "angle" -> nativeSetEnv("RENPY_RENDERER", "angle2")
-            "sw" -> nativeSetEnv("RENPY_RENDERER", "sw")
-        }
+        // Android Ren'Py only supports gles2; never pass desktop angle2/gl2/sw!
+        nativeSetEnv("RENPY_RENDERER", "gles2")
+
         if (!hwVideo) {
             nativeSetEnv("RENPY_DISABLE_HW_VIDEO", "1")
         }
 
         runCatching { File(gameDir, "rpgforge_renpy_error.txt").delete() }
+        runCatching { File(publicDir, "rpgforge_renpy_error.txt").delete() }
+    }
+
+    override fun onNativeMainFinished(exitCode: Int) {
+        val pubErr = File(getExternalFilesDir(null), "rpgforge_renpy_error.txt")
+        val gameErr = File(gameDir, "rpgforge_renpy_error.txt")
+        val hadStartupError = exitCode != 0 ||
+            !presplashHidden ||
+            !mLastStartupErrorSummary.isNullOrBlank() ||
+            (pubErr.isFile && pubErr.length() > 0L) ||
+            (gameErr.isFile && gameErr.length() > 0L)
+
+        if (hadStartupError && !isFinishing) {
+            Log.e("RPGForgeRenPy", "Ren'Py exited abnormally (rc=$exitCode, presplashHidden=$presplashHidden)")
+            runOnUiThread {
+                hideLoadingOverlay()
+                showRenpyLogViewer(exitCode = exitCode, isFatalExit = true)
+            }
+        } else {
+            runOnUiThread { finish() }
+        }
     }
 
     override fun onRenpyPresplashHidden() {
@@ -155,7 +414,9 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     override fun onDestroy() {
         uiHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
-        android.os.Process.killProcess(android.os.Process.myPid())
+        if (!skipProcessKillOnDestroy) {
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 
     private fun applyImmersiveFullscreen() {
@@ -413,23 +674,42 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
 
     private fun checkAndReportStartupError() {
         val errFile = File(gameDir, "rpgforge_renpy_error.txt")
-        if (errFile.isFile && errFile.length() > 0L) showRenpyLogViewer()
+        val pubErr = File(getExternalFilesDir(null), "rpgforge_renpy_error.txt")
+        if ((errFile.isFile && errFile.length() > 0L) ||
+            (pubErr.isFile && pubErr.length() > 0L) ||
+            !mLastStartupErrorSummary.isNullOrBlank()
+        ) {
+            showRenpyLogViewer(exitCode = -1, isFatalExit = false)
+        }
     }
 
-    private fun showRenpyLogViewer() {
+    private fun showRenpyLogViewer(exitCode: Int = 0, isFatalExit: Boolean = false) {
+        if (showingErrorDialog && isFatalExit) return
+        if (isFatalExit) showingErrorDialog = true
+
         val candidates = listOf(
+            File(getExternalFilesDir(null), "rpgforge_renpy_error.txt"),
             File(gameDir, "rpgforge_renpy_error.txt"),
             File(gameDir, "traceback.txt"),
             File(gameDir, "log.txt"),
-            File(getExternalFilesDir(null), "rpgforge_renpy_error.txt"),
+            File(getExternalFilesDir(null), "rpgforge_renpy_boot.log"),
             File(getExternalFilesDir(null), "log.txt")
         )
         val sb = StringBuilder()
-        sb.append("Module: $moduleVersionLabel\n")
+        sb.append("Module: $moduleVersionLabel (exitCode=$exitCode)\n")
         sb.append("Game Dir: $gameDir\n")
         sb.append("Module Dir: ${File(filesDir, "rf_modules/${getModuleSubdir()}").absolutePath}\n\n")
 
-        var foundAny = false
+        if (!mLastStartupErrorSummary.isNullOrBlank()) {
+            sb.append("=== Startup Error ===\n")
+            sb.append(mLastStartupErrorSummary).append("\n")
+            if (!mLastStartupErrorDetail.isNullOrBlank()) {
+                sb.append(mLastStartupErrorDetail).append("\n")
+            }
+            sb.append("\n")
+        }
+
+        var foundAny = !mLastStartupErrorSummary.isNullOrBlank()
         for (f in candidates) {
             if (f.isFile && f.length() > 0L) {
                 foundAny = true
@@ -452,13 +732,32 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         }
         scroll.addView(tv)
 
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Ren'Py Runtime Diagnostics")
+        val thisIsRenpy7 = getModuleSubdir() == EngineModuleId.RENPY_7.dirName
+        val altModule = if (thisIsRenpy7) EngineModuleId.RENPY_8 else EngineModuleId.RENPY_7
+        val altInstalled = ModuleManager.isInstalled(this, altModule)
+        val altLabel = if (thisIsRenpy7) "Try Ren'Py 8" else "Try Ren'Py 7"
+
+        val builder = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (isFatalExit) "Ren'Py Launch Error" else "Ren'Py Runtime Diagnostics")
             .setView(scroll)
-            .setPositiveButton("Close", null)
-            .setNeutralButton("Exit Game") { _, _ -> finish() }
-            .setOnDismissListener { applyImmersiveFullscreen() }
-            .show()
+            .setCancelable(!isFatalExit)
+            .setPositiveButton(if (isFatalExit) "Exit" else "Close") { _, _ ->
+                if (isFatalExit) finish()
+            }
+
+        if (altInstalled) {
+            builder.setNeutralButton(altLabel) { _, _ ->
+                skipProcessKillOnDestroy = true
+                launchAlternateRenpyEngine(targetRenpy7 = !thisIsRenpy7)
+            }
+        } else if (!isFatalExit) {
+            builder.setNeutralButton("Exit Game") { _, _ -> finish() }
+        }
+
+        builder.setOnDismissListener {
+            if (isFatalExit && !isFinishing) finish() else applyImmersiveFullscreen()
+        }
+        builder.show()
     }
 
     companion object {
@@ -470,6 +769,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         const val EXTRA_DEV_CONSOLE = "rpgforge_dev_console"
         const val EXTRA_AUTOSAVE_PAUSE = "rpgforge_autosave_pause"
         const val EXTRA_ISOLATED_SAVES = "rpgforge_isolated_saves"
+        const val EXTRA_FORCE_ENGINE_VERSION = "rpgforge_force_engine_version"
 
         fun populateIntent(
             intent: Intent,

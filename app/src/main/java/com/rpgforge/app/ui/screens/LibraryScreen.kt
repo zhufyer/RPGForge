@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -83,6 +84,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -327,19 +329,15 @@ fun LibraryScreen(
             Spacer(Modifier.width(7.dp))
 
             SmallPillIconButton(
-                icon = when (viewMode) {
-                    LibraryViewMode.GRID_2 -> Icons.Rounded.GridView
-                    LibraryViewMode.GRID_COMPACT_3 -> Icons.Rounded.Apps
-                    LibraryViewMode.LIST -> Icons.AutoMirrored.Rounded.FormatListBulleted
+                icon = if (viewMode == LibraryViewMode.LIST) {
+                    Icons.AutoMirrored.Rounded.FormatListBulleted
+                } else {
+                    Icons.Rounded.Apps
                 },
                 active = false,
                 onClick = {
                     onViewModeChange(
-                        when (viewMode) {
-                            LibraryViewMode.GRID_2 -> LibraryViewMode.GRID_COMPACT_3
-                            LibraryViewMode.GRID_COMPACT_3 -> LibraryViewMode.LIST
-                            LibraryViewMode.LIST -> LibraryViewMode.GRID_2
-                        }
+                        if (viewMode == LibraryViewMode.LIST) LibraryViewMode.GRID_5 else LibraryViewMode.LIST
                     )
                 }
             )
@@ -396,34 +394,6 @@ fun LibraryScreen(
             EmptyLibraryState(hasAnyGames = games.isNotEmpty(), onScanFolder = onPickFolderScanAll, onImportGame = { showImportSheet = true })
         } else {
             when (viewMode) {
-                LibraryViewMode.GRID_2 -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(11.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(filtered, key = { it.id }) { game ->
-                            val modReady = moduleStates[game.engineType.requiredModule] is ModuleInstallPhase.Installed
-                            GameHubCard(game, false, modReady, { onLaunchGame(game) }, { actionMenuGame = game }, { actionMenuGame = game })
-                        }
-                    }
-                }
-                LibraryViewMode.GRID_COMPACT_3 -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(filtered, key = { it.id }) { game ->
-                            val modReady = moduleStates[game.engineType.requiredModule] is ModuleInstallPhase.Installed
-                            GameHubCard(game, true, modReady, { onLaunchGame(game) }, { actionMenuGame = game }, { actionMenuGame = game })
-                        }
-                    }
-                }
                 LibraryViewMode.LIST -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -433,6 +403,20 @@ fun LibraryScreen(
                         items(filtered, key = { it.id }) { game ->
                             val modReady = moduleStates[game.engineType.requiredModule] is ModuleInstallPhase.Installed
                             GameHubListRow(game, modReady, { onLaunchGame(game) }, { actionMenuGame = game })
+                        }
+                    }
+                }
+                else -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(5),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 22.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(filtered, key = { it.id }) { game ->
+                            val modReady = moduleStates[game.engineType.requiredModule] is ModuleInstallPhase.Installed
+                            GameHubGrid5Card(game, modReady, { onLaunchGame(game) }, { actionMenuGame = game })
                         }
                     }
                 }
@@ -609,6 +593,17 @@ fun LibraryScreen(
                     }
                     ImportOptionRow(Icons.Rounded.Edit, "Edit Title & Cover", "Customize game name or cover artwork") {
                         actionMenuGame = null; editGameTarget = target
+                    }
+                    if (target.engineType.isRenpyEngine) {
+                        val altEngine = if (target.engineType == EngineType.RENPY_8) EngineType.RENPY_7 else EngineType.RENPY_8
+                        ImportOptionRow(
+                            Icons.Rounded.SwapHoriz,
+                            "Switch to ${altEngine.displayName}",
+                            "Use ${altEngine.coreName} if this game targets ${altEngine.displayName}"
+                        ) {
+                            onUpdateGame(target.copy(engineType = altEngine))
+                            actionMenuGame = null
+                        }
                     }
                     if (target.engineType.isWebEngine) {
                         ImportOptionRow(Icons.Rounded.Extension, "Manage RPG Maker Plugins", "Toggle js/plugins.js entries") {
@@ -878,6 +873,94 @@ private fun SmallPillIconButton(icon: ImageVector, active: Boolean, onClick: () 
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, null, tint = if (active) Color.White else M3OnSurfaceVariant, modifier = Modifier.size(16.dp))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GameHubGrid5Card(
+    game: GameEntry,
+    moduleInstalled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val (badgeBg, badgeFg) = game.engineType.badgeColors()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(colors = listOf(badgeBg, Color(0xFF14161D))))
+                .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+        ) {
+            val coverFile = game.coverImagePath?.let { File(it) }?.takeIf { it.isFile }
+            if (coverFile != null) {
+                AsyncImage(
+                    model = coverFile,
+                    contentDescription = game.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    ModuleHybridIcon(module = game.engineType.requiredModule, size = 26.dp, showVersionBadge = false)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        game.engineType.shortLabel,
+                        color = badgeFg,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.45f))
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(3.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xCC0A0C12))
+                    .padding(2.dp)
+            ) {
+                EngineHybridBadgeIcon(engineType = game.engineType, size = 13.dp)
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            text = game.title,
+            color = Color.White,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp)
+        )
     }
 }
 

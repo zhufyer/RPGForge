@@ -241,7 +241,7 @@ object GameDetector {
         }
         if (!hasRenpyGameFiles && renpyDir == null) return null
 
-        val engine = detectRenpyMajorVersion(renpyDir, libDir, gameMap)
+        val engine = detectRenpyMajorVersion(renpyDir, libDir, gameMap, gameDir)
         val entry = pyLauncher
             ?: children.values.firstOrNull { it.isFile && it.name.endsWith(".sh", ignoreCase = true) }
             ?: children.values.firstOrNull { it.isFile && it.name.endsWith(".exe", ignoreCase = true) }
@@ -252,39 +252,137 @@ object GameDetector {
         return FastGameHint(engine, dir, entry)
     }
 
+    /**
+     * Authoritative Ren'Py 8 vs Ren'Py 7 detection for an arbitrary game root folder.
+     * Returns null only if the folder does not look like a Ren'Py game at all.
+     */
+    fun detectRenpyVersionForRoot(rootDir: File): EngineType? {
+        if (!rootDir.isDirectory) return null
+        val children = listDirMap(rootDir)
+        val gameDir = children["game"]?.takeIf { it.isDirectory }
+            ?: if (rootDir.name.equals("game", ignoreCase = true)) rootDir else null
+        val renpyDir = children["renpy"]?.takeIf { it.isDirectory }
+        val libDir = children["lib"]?.takeIf { it.isDirectory }
+        val gameMap = if (gameDir != null) listDirMap(gameDir) else children
+        val hasFiles = gameMap.keys.any { it.endsWith(".rpa") || it.endsWith(".rpyc") || it.endsWith(".rpy") }
+        if (!hasFiles && renpyDir == null) return null
+        return detectRenpyMajorVersion(renpyDir, libDir, gameMap, gameDir)
+    }
+
     private fun detectRenpyMajorVersion(
         renpyDir: File?,
         libDir: File?,
-        gameMap: Map<String, File>
+        gameMap: Map<String, File>,
+        gameDir: File? = null
     ): EngineType {
-        // 1. Fastest & most reliable: lib/py3-* vs lib/py2-* directory name (zero file content read!)
-        if (libDir != null) {
-            val libNames = listDirMap(libDir).keys
-            if (libNames.any { it.startsWith("py3-") || it.startsWith("python3") }) return EngineType.RENPY_8
-            if (libNames.any { it.startsWith("py2-") || it.startsWith("python2") }) return EngineType.RENPY_7
-        }
-
-        // 2. Inspect renpy/__init__.py or renpy/vc_version.py (tiny head read < 2 KB)
+        // 1. Most authoritative: renpy/vc_version.py (present in Ren'Py 7.4+ and all Ren'Py 8.x)
         if (renpyDir != null) {
             val renpyMap = listDirMap(renpyDir)
-            val initPy = renpyMap["__init__.py"]
-            if (initPy != null && initPy.isFile) {
-                val head = readHeadText(initPy, 2048)
-                val match = RENPY_VERSION_REGEX.find(head)
-                val major = match?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val vcVersion = renpyMap["vc_version.py"]
+            if (vcVersion != null && vcVersion.isFile) {
+                val txt = readHeadText(vcVersion, 2048)
+                val vMatch = Regex("""version\s*=\s*u?["'](\d+)\.""").find(txt)
+                val major = vMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
                 if (major != null) {
                     return if (major >= 8) EngineType.RENPY_8 else EngineType.RENPY_7
                 }
             }
         }
 
-        // 3. Inspect .rpyc bytecode presence (Ren'Py 8 creates .rpyc with Python 3 pickles; Ren'Py 7 uses older header)
-        if (gameMap.keys.any { it.endsWith(".rpyb") }) {
-            return EngineType.RENPY_8
+        // 2. lib/ directory layout: py3-* vs py2-* / legacy windows-i686 / linux-x86_64 (Ren'Py 7.0-7.4!)
+        if (libDir != null) {
+            val libNames = listDirMap(libDir).keys
+            if (libNames.any { it.startsWith("py3-") || it.startsWith("python3") }) return EngineType.RENPY_8
+            if (libNames.any { it.startsWith("py2-") || it.startsWith("python2") }) return EngineType.RENPY_7
+            if (libNames.any {
+                    it.startsWith("windows-") || it.startsWith("linux-") || it.startsWith("darwin-")
+                }
+            ) {
+                return EngineType.RENPY_7
+            }
+        }
+
+        // 3. Inspect renpy/__init__.py (read 12 KB — version_tuple sits around offset 3100-4000!)
+        if (renpyDir != null) {
+            val renpyMap = listDirMap(renpyDir)
+            val initPy = renpyMap["__init__.py"]
+            if (initPy != null && initPy.isFile) {
+                val head = readHeadText(initPy, 12288)
+                val tupleMatch = RENPY_VERSION_REGEX.find(head)
+                val major = tupleMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+                if (major != null) {
+                    return if (major >= 8) EngineType.RENPY_8 else EngineType.RENPY_7
+                }
+                // Ren'Py 7.x uses Python 2 `from __future__ import ...` + `renpy.compat` / `vc_version`
+                if (head.contains("from __future__ import") && !head.contains("from __future__ import annotations")) {
+                    return EngineType.RENPY_7
+                }
+            }
+        }
+
+        // 4. Inspect game/cache/bytecode-*.rpyb (bytecode-312/39 -> Ren'Py 8, bytecode-27/bytecode.rpyb -> Ren'Py 7)
+        val cacheDir = gameMap["cache"]?.takeIf { it.isDirectory }
+            ?: gameDir?.let { File(it, "cache").takeIf { c -> c.isDirectory } }
+        if (cacheDir != null) {
+            val cacheNames = listDirMap(cacheDir).keys
+            if (cacheNames.any { it.startsWith("bytecode-3") && it.endsWith(".rpyb") }) return EngineType.RENPY_8
+            if (cacheNames.any { (it.startsWith("bytecode-2") || it == "bytecode.rpyb") && it.endsWith(".rpyb") }) {
+                return EngineType.RENPY_7
+            }
+        }
+
+        // 5. Inspect first .rpyc header (RENPY RPC2 -> slot 1 zlib -> pickle protocol 2 = Py2/RP7, protocol 4/5 = Py3/RP8)
+        val rpycSample = gameMap.values.firstOrNull { it.isFile && it.name.endsWith(".rpyc", ignoreCase = true) }
+        if (rpycSample != null) {
+            detectRenpyVersionFromRpyc(rpycSample)?.let { return it }
         }
 
         return EngineType.RENPY_8
     }
+
+    private fun detectRenpyVersionFromRpyc(rpycFile: File): EngineType? = runCatching {
+        java.io.RandomAccessFile(rpycFile, "r").use { raf ->
+            if (raf.length() < 26) return null
+            val header = ByteArray(10)
+            raf.readFully(header)
+            if (String(header, Charsets.US_ASCII) != "RENPY RPC2") return null
+            // Read slot table (12 bytes each: int slot, int start, int length — little-endian)
+            val slotBuf = ByteArray(12)
+            var slot1Start = -1
+            var slot1Len = -1
+            for (i in 0 until 8) {
+                if (raf.filePointer + 12 > raf.length()) break
+                raf.readFully(slotBuf)
+                val bb = java.nio.ByteBuffer.wrap(slotBuf).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                val slot = bb.int
+                val start = bb.int
+                val len = bb.int
+                if (slot == 0) break
+                if (slot == 1) {
+                    slot1Start = start
+                    slot1Len = len
+                    break
+                }
+            }
+            if (slot1Start < 0 || slot1Len <= 4 || slot1Start.toLong() + 4L > raf.length()) return null
+            raf.seek(slot1Start.toLong())
+            val compressed = ByteArray(minOf(slot1Len, 256))
+            raf.readFully(compressed)
+            val inflater = java.util.zip.Inflater()
+            try {
+                inflater.setInput(compressed)
+                val out = ByteArray(16)
+                val n = inflater.inflate(out)
+                if (n >= 2 && (out[0].toInt() and 0xFF) == 0x80) {
+                    val proto = out[1].toInt() and 0xFF
+                    return if (proto >= 3) EngineType.RENPY_8 else EngineType.RENPY_7
+                }
+            } finally {
+                inflater.end()
+            }
+            null
+        }
+    }.getOrNull()
 
     fun detectAllInDirectory(baseDir: File, maxDepth: Int = 5): List<DetectedGame> {
         val results = mutableListOf<DetectedGame>()

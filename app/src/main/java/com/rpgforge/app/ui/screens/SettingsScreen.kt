@@ -135,12 +135,13 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsGroupCard(title = "Ren'Py Engine (renpy8-rf01.1 / renpy7-rf0.1.1)") {
+                SettingsGroupCard(title = "Ren'Py Engine (Ren'Py 8.5 · Ren'Py 7.7)") {
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Graphics Renderer", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("auto" to "Auto", "gles2" to "GLES2", "angle" to "ANGLE", "sw" to "Software").forEach { (key, label) ->
-                                val active = prefs.renpyRenderer.equals(key, ignoreCase = true)
+                            listOf("auto" to "Auto (GLES2)", "gles2" to "GLES2").forEach { (key, label) ->
+                                val active = prefs.renpyRenderer.equals(key, ignoreCase = true) ||
+                                    (key == "auto" && !prefs.renpyRenderer.equals("gles2", ignoreCase = true))
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -166,7 +167,7 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsGroupCard(title = "RPG Maker Runtime (rpgmaker-rf01.5)") {
+                SettingsGroupCard(title = "RPG Maker Runtime (v1.0.0)") {
                     SettingsSwitchRow("Case-Insensitive VFS", "Resolve Windows asset casing & Unicode differences", prefs.caseInsensitiveVfs) { onTogglePreference("case_insensitive_vfs", it) }
                     CardDivider()
                     SettingsSwitchRow("NW.js & Node.js Compatibility Shim", "Emulates fs, path, nw.App & DKTools_Localization", prefs.nwjsShimEnabled) { onTogglePreference("nwjs_shim", it) }
@@ -185,8 +186,8 @@ fun SettingsScreen(
             item {
                 SettingsGroupCard(title = "Library Layout") {
                     Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(LibraryViewMode.GRID_2 to "2-Col Cards", LibraryViewMode.GRID_COMPACT_3 to "3-Col Compact", LibraryViewMode.LIST to "List").forEach { (mode, label) ->
-                            val active = prefs.viewMode == mode
+                        listOf(LibraryViewMode.GRID_5 to "5-Col Grid", LibraryViewMode.LIST to "List").forEach { (mode, label) ->
+                            val active = if (mode == LibraryViewMode.LIST) prefs.viewMode == LibraryViewMode.LIST else prefs.viewMode != LibraryViewMode.LIST
                             Box(
                                 modifier = Modifier
                                     .weight(1f)

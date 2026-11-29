@@ -164,6 +164,48 @@ class ModuleVersionSpecTest {
         }
     }
 
+    @Test
+    fun renpyDetectorAccuratelySeparatesRenpy7AndRenpy8() {
+        val tmpDir = Files.createTempDirectory("rf_renpy_detect_test").toFile()
+        try {
+            // 1. Ren'Py 7.7 via vc_version.py
+            val rp7Vc = File(tmpDir, "rp7_vc").apply {
+                File(this, "game").mkdirs()
+                File(this, "game/script.rpy").writeText("label start:\n    return\n")
+                File(this, "renpy").mkdirs()
+                File(this, "renpy/vc_version.py").writeText("version = u'7.7.1.24030407'\n")
+            }
+            assertEquals(EngineType.RENPY_7, com.rpgforge.app.core.detector.GameDetector.detectRenpyVersionForRoot(rp7Vc))
+
+            // 2. Ren'Py 8.5 via vc_version.py
+            val rp8Vc = File(tmpDir, "rp8_vc").apply {
+                File(this, "game").mkdirs()
+                File(this, "game/script.rpy").writeText("label start:\n    return\n")
+                File(this, "renpy").mkdirs()
+                File(this, "renpy/vc_version.py").writeText("version = '8.5.3.26051504'\n")
+            }
+            assertEquals(EngineType.RENPY_8, com.rpgforge.app.core.detector.GameDetector.detectRenpyVersionForRoot(rp8Vc))
+
+            // 3. Legacy Ren'Py 7.3 with lib/windows-i686 (no py2- prefix)
+            val rp7Legacy = File(tmpDir, "rp7_legacy").apply {
+                File(this, "game").mkdirs()
+                File(this, "game/archive.rpa").writeBytes(ByteArray(32))
+                File(this, "lib/windows-i686").mkdirs()
+            }
+            assertEquals(EngineType.RENPY_7, com.rpgforge.app.core.detector.GameDetector.detectRenpyVersionForRoot(rp7Legacy))
+
+            // 4. Ren'Py 7 via cache/bytecode-27.rpyb
+            val rp7Cache = File(tmpDir, "rp7_cache").apply {
+                File(this, "game/cache").mkdirs()
+                File(this, "game/script.rpyc").writeBytes(ByteArray(16))
+                File(this, "game/cache/bytecode-27.rpyb").writeBytes(ByteArray(16))
+            }
+            assertEquals(EngineType.RENPY_7, com.rpgforge.app.core.detector.GameDetector.detectRenpyVersionForRoot(rp7Cache))
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
     private fun buildSyntheticPck(formatVersion: Int, major: Int, minor: Int, patch: Int): ByteArray {
         val buf = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
         buf.put('G'.code.toByte()).put('D'.code.toByte()).put('P'.code.toByte()).put('C'.code.toByte())

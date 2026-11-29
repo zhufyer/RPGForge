@@ -22,7 +22,8 @@ data class GameEntry(
 enum class LibraryViewMode {
     LIST,
     GRID_2,
-    GRID_COMPACT_3
+    GRID_COMPACT_3,
+    GRID_5
 }
 
 enum class LibrarySortMode {

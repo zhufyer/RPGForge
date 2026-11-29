@@ -1643,6 +1643,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         }
         return 0;
     }
+
+    protected void onNativeMainFinished(int exitCode) {
+        finish();
+    }
 }
 
 /**
@@ -1664,14 +1668,13 @@ class SDLMain implements Runnable {
 
         Log.v("SDL", "Running main function " + function + " from library " + library);
 
-        SDLActivity.nativeRunMain(library, function, arguments);
+        int rc = SDLActivity.nativeRunMain(library, function, arguments);
 
-        Log.v("SDL", "Finished main function");
+        Log.v("SDL", "Finished main function (rc=" + rc + ")");
 
         if (SDLActivity.mSingleton != null && !SDLActivity.mSingleton.isFinishing()) {
-            // Let's finish the Activity
             SDLActivity.mSDLThread = null;
-            SDLActivity.mSingleton.finish();
+            SDLActivity.mSingleton.onNativeMainFinished(rc);
         }  // else: Activity is already being destroyed
 
     }

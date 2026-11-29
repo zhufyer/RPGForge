@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore by preferencesDataStore(name = "rpgforge_prefs")
 
 data class AppPreferences(
-    val viewMode: LibraryViewMode = LibraryViewMode.GRID_2,
+    val viewMode: LibraryViewMode = LibraryViewMode.GRID_5,
     val caseInsensitiveVfs: Boolean = true,
     val nwjsShimEnabled: Boolean = true,
     val errorGuardEnabled: Boolean = true,
@@ -48,9 +48,13 @@ class SettingsStore(private val context: Context) {
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
-        val mode = prefs[Keys.VIEW_MODE]?.let {
+        val rawMode = prefs[Keys.VIEW_MODE]?.let {
             runCatching { LibraryViewMode.valueOf(it) }.getOrNull()
-        } ?: LibraryViewMode.GRID_2
+        }
+        val mode = when (rawMode) {
+            LibraryViewMode.LIST -> LibraryViewMode.LIST
+            else -> LibraryViewMode.GRID_5
+        }
 
         AppPreferences(
             viewMode = mode,

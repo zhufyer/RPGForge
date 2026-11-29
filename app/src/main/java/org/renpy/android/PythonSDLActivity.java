@@ -99,7 +99,17 @@ public class PythonSDLActivity extends SDLActivity {
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
     }
 
+    public volatile String mLastStartupErrorSummary = null;
+    public volatile String mLastStartupErrorDetail = null;
+
+    public void reportStartupError(final String summary, final String detail) {
+        mLastStartupErrorSummary = summary;
+        mLastStartupErrorDetail = detail;
+        Log.e("RPGForgeRenPy", "Startup error: " + summary + "\n" + detail);
+    }
+
     public void toastError(final String msg) {
+        mLastStartupErrorSummary = msg;
         final Activity thisActivity = this;
         runOnUiThread(new Runnable() {
             @Override
@@ -137,6 +147,15 @@ public class PythonSDLActivity extends SDLActivity {
             externalStorage.mkdirs();
         }
 
+        try {
+            File bootLog = new File(externalStorage, "rpgforge_renpy_boot.log");
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(bootLog, false);
+            String hdr = "[Java] preparePython(" + getModuleSubdir() + ") private=" + privateDir.getAbsolutePath() + "\n";
+            fos.write(hdr.getBytes("UTF-8"));
+            fos.close();
+        } catch (Exception ignored) {
+        }
+
         nativeSetEnv("ANDROID_PRIVATE", privateDir.getAbsolutePath());
         nativeSetEnv("ANDROID_PUBLIC", externalStorage.getAbsolutePath());
         nativeSetEnv("ANDROID_OLD_PUBLIC", oldExternalStorage.getAbsolutePath());
@@ -147,6 +166,12 @@ public class PythonSDLActivity extends SDLActivity {
                 .getApplicationInfo(getPackageName(), 0);
             apkFilePath = appInfo.sourceDir;
         } catch (NameNotFoundException ignored) {
+        }
+        if (apkFilePath == null || apkFilePath.isEmpty()) {
+            ApplicationInfo ai = getApplicationInfo();
+            if (ai != null && ai.sourceDir != null) {
+                apkFilePath = ai.sourceDir;
+            }
         }
         nativeSetEnv("ANDROID_APK", apkFilePath);
 
