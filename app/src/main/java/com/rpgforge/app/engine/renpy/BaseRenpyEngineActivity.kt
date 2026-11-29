@@ -164,6 +164,35 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             Log.w("RPGForgeRenPy", "Failed to patch bootstrap.py: ${it.message}")
         }
 
+        // Patch renpy/__init__.py so built-in _renpy.__file__ == None never crashes os.path.dirname()
+        runCatching {
+            val initPy = File(privateDir, "renpy/__init__.py")
+            if (initPy.isFile) {
+                var src = initPy.readText()
+                var changed = false
+                val old8 = "if getattr(_renpy, \"__file__\", \"built-in\") != \"built-in\":"
+                val new8 = "if getattr(_renpy, \"__file__\", None) not in (None, \"\", \"built-in\"):"
+                if (src.contains(old8)) {
+                    src = src.replace(old8, new8)
+                    changed = true
+                }
+                val old7 = "if hasattr(_renpy, '__file__') and _renpy.__file__ != \"built-in\":"
+                val new7 = "if getattr(_renpy, '__file__', None) not in (None, '', 'built-in'):"
+                if (src.contains(old7)) {
+                    src = src.replace(old7, new7)
+                    changed = true
+                }
+                if (changed) {
+                    initPy.writeText(src)
+                    File(privateDir, "renpy/__init__.pyc").delete()
+                    File(privateDir, "renpy/__init__.pyo").delete()
+                    File(privateDir, "renpy/__pycache__").deleteRecursively()
+                }
+            }
+        }.onFailure {
+            Log.w("RPGForgeRenPy", "Failed to patch renpy/__init__.py: ${it.message}")
+        }
+
         // Guard android.apk.APK calls in renpy/loader.py
         runCatching {
             val ld = File(privateDir, "renpy/loader.py")
@@ -180,7 +209,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 }
                 val target7 =
                     "    if renpy.config.renpy_base == renpy.config.basedir:\n" +
-                    "        # Read the game data from the APKs.\n\n" +
+                    "        # Read the game data from the APK.\n\n" +
                     "        apks.append(android.apk.APK(prefix='assets/x-game/'))\n" +
                     "        game_apks.append(apks[0])\n\n" +
                     "    apks.append(android.apk.APK(prefix='assets/x-renpy/x-common/'))"
@@ -201,6 +230,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     ld.writeText(src)
                     File(privateDir, "renpy/loader.pyc").delete()
                     File(privateDir, "renpy/loader.pyo").delete()
+                    File(privateDir, "renpy/__pycache__").deleteRecursively()
                 }
             }
         }.onFailure {

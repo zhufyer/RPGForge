@@ -195,15 +195,19 @@ public class PythonSDLActivity extends SDLActivity {
         mActivity = this;
     }
 
-    public void hidePresplash() {
-        runOnUiThread(new Runnable() {
+    public static void hidePresplash() {
+        final PythonSDLActivity act = mActivity;
+        if (act == null) {
+            return;
+        }
+        act.runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (mActivity != null && mActivity.mPresplash != null && mActivity.mLayout != null) {
-                    mActivity.mLayout.removeView(mActivity.mPresplash);
-                    mActivity.mPresplash = null;
+                if (act.mPresplash != null && act.mLayout != null) {
+                    act.mLayout.removeView(act.mPresplash);
+                    act.mPresplash = null;
                 }
-                onRenpyPresplashHidden();
+                act.onRenpyPresplashHidden();
             }
         });
     }

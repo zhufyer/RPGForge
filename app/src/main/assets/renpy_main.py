@@ -301,6 +301,16 @@ def main():
 
         warnings.simplefilter("ignore", DeprecationWarning)
 
+        # Ensure built-in Cython/C _renpy module never exposes __file__ = None,
+        # which crashes renpy/__init__.py (os.path.dirname(_renpy.__file__)) on Python 3.12 Android.
+        try:
+            import _renpy
+            if not getattr(_renpy, "__file__", None):
+                _renpy.__file__ = "built-in"
+                _boot_log("Patched built-in _renpy.__file__ = 'built-in'")
+        except Exception as _re:
+            _boot_log("_renpy pre-check note: %s" % (_re,))
+
         _boot_log("Importing renpy.bootstrap...")
         import renpy.bootstrap
 

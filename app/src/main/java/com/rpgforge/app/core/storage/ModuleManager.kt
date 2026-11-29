@@ -64,7 +64,7 @@ enum class EngineModuleId(
         archiveFile = "renpy8-v1.0.0.tar.gz",
         approxSizeLabel = "8.4 MB",
         sentinelFile = "main.py",
-        expectedSha256 = "ea8e3f3a0368e7bc2f6a124da29778c74475780e14201cf5813a552df2fbcbc6",
+        expectedSha256 = "3a01030fdca98e33ebd9afc5ba82975c75ac1b4e97fcb7a9bbb34d279003a3fd",
         deliveryType = ModuleDeliveryType.ARCHIVE_TAR_GZ,
         releaseTag = "v1.0.0"
     ),
@@ -77,7 +77,7 @@ enum class EngineModuleId(
         archiveFile = "renpy7-v1.0.0.tar.gz",
         approxSizeLabel = "5.1 MB",
         sentinelFile = "main.py",
-        expectedSha256 = "fbd754f228fdb88c40971b3e06dfdc504674cdbc514fac01ff0913935627bd84",
+        expectedSha256 = "3337d59944559d442c40b924778e09ca335a1d14c6cf4eff2f9caa169984a417",
         deliveryType = ModuleDeliveryType.ARCHIVE_TAR_GZ,
         releaseTag = "v1.0.0"
     ),
