@@ -98,63 +98,14 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             Log.w("RPGForgeRenPy", "Failed to sync renpy_main.py: ${it.message}")
         }
 
-        // Patch renpy/bootstrap.py so a PC game's desktop renpy/ folder never shadows our Android renpy_base
+        // Patch renpy/bootstrap.py idempotently (and self-heal any double-patched block from earlier builds)
         runCatching {
             val bs = File(privateDir, "renpy/bootstrap.py")
             if (bs.isFile) {
-                var src = bs.readText()
-                var changed = false
-
-                val oldMkdir =
-                    "    # Make game/ on Android.\n" +
-                    "    if renpy.android:\n" +
-                    "        if not os.path.exists(basedir + \"/game\"):\n" +
-                    "            os.mkdir(basedir + \"/game\", 0o777)\n"
-                val newMkdir =
-                    "    # Make game/ on Android.\n" +
-                    "    if renpy.android:\n" +
-                    "        if not os.path.exists(basedir + \"/game\"):\n" +
-                    "            try:\n" +
-                    "                os.mkdir(basedir + \"/game\", 0o777)\n" +
-                    "            except OSError:\n" +
-                    "                pass\n"
-                if (src.contains(oldMkdir)) {
-                    src = src.replace(oldMkdir, newMkdir)
-                    changed = true
-                }
-
-                val oldIns1 = "    sys.path.insert(0, basedir)\n"
-                val newIns1 =
-                    "    if os.path.abspath(basedir) == os.path.abspath(renpy_base):\n" +
-                    "        sys.path.insert(0, basedir)\n" +
-                    "    elif basedir not in sys.path:\n" +
-                    "        sys.path.append(basedir)\n"
-                if (src.contains(oldIns1)) {
-                    src = src.replace(oldIns1, newIns1)
-                    changed = true
-                }
-
-                val oldIns2 =
-                    "                sys.path = list(original_sys_path)\n" +
-                    "                if basedir not in sys.path:\n" +
-                    "                    sys.path.insert(0, basedir)\n"
-                val newIns2 =
-                    "                sys.path = list(original_sys_path)\n" +
-                    "                if os.path.abspath(basedir) == os.path.abspath(renpy_base):\n" +
-                    "                    if basedir not in sys.path:\n" +
-                    "                        sys.path.insert(0, basedir)\n" +
-                    "                else:\n" +
-                    "                    if renpy_base not in sys.path:\n" +
-                    "                        sys.path.insert(0, renpy_base)\n" +
-                    "                    if basedir not in sys.path:\n" +
-                    "                        sys.path.append(basedir)\n"
-                if (src.contains(oldIns2)) {
-                    src = src.replace(oldIns2, newIns2)
-                    changed = true
-                }
-
-                if (changed) {
-                    bs.writeText(src)
+                val orig = bs.readText()
+                val patched = patchBootstrapPySource(orig)
+                if (patched != orig) {
+                    bs.writeText(patched)
                     File(privateDir, "renpy/bootstrap.pyc").delete()
                     File(privateDir, "renpy/bootstrap.pyo").delete()
                     File(privateDir, "renpy/__pycache__").deleteRecursively()
@@ -800,6 +751,74 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         const val EXTRA_AUTOSAVE_PAUSE = "rpgforge_autosave_pause"
         const val EXTRA_ISOLATED_SAVES = "rpgforge_isolated_saves"
         const val EXTRA_FORCE_ENGINE_VERSION = "rpgforge_force_engine_version"
+
+        internal fun patchBootstrapPySource(input: String): String {
+            var src = input
+
+            // 1. Self-heal any 2x..Nx double/triple-patched blocks caused by earlier non-idempotent string replace
+            val brokenInsert =
+                "    if os.path.abspath(basedir) == os.path.abspath(renpy_base):\n" +
+                "        sys.path.insert(0, basedir)\n" +
+                "    elif basedir not in sys.path:\n" +
+                "        sys.path.append(basedir)\n"
+
+            // Unwind arbitrary N-fold nesting inside 8-space indented `sys.path.insert(0, basedir)`
+            val corrupt1 = "\n    " + brokenInsert
+            while (src.contains(corrupt1)) {
+                src = src.replace(corrupt1, "\n        sys.path.insert(0, basedir)\n")
+            }
+            // Unwind arbitrary N-fold nesting inside 24-space indented `sys.path.insert(0, basedir)`
+            val corrupt2 = "\n                    " + brokenInsert
+            while (src.contains(corrupt2)) {
+                src = src.replace(corrupt2, "\n                        sys.path.insert(0, basedir)\n")
+            }
+
+            // 2. Guard os.mkdir(basedir + "/game") on Android
+            val oldMkdir =
+                "    # Make game/ on Android.\n" +
+                "    if renpy.android:\n" +
+                "        if not os.path.exists(basedir + \"/game\"):\n" +
+                "            os.mkdir(basedir + \"/game\", 0o777)\n"
+            val newMkdir =
+                "    # Make game/ on Android.\n" +
+                "    if renpy.android:\n" +
+                "        if not os.path.exists(basedir + \"/game\"):\n" +
+                "            try:\n" +
+                "                os.mkdir(basedir + \"/game\", 0o777)\n" +
+                "            except OSError:\n" +
+                "                pass\n"
+            if (src.contains(oldMkdir)) {
+                src = src.replace(oldMkdir, newMkdir)
+            }
+
+            // 3. Idempotent line-anchored patch for first sys.path.insert(0, basedir)
+            val oldIns1 = "\n    sys.path.insert(0, basedir)\n"
+            val newIns1 = "\n" + brokenInsert
+            if (src.contains(oldIns1)) {
+                src = src.replace(oldIns1, newIns1)
+            }
+
+            // 4. Idempotent patch for reload loop sys.path.insert(0, basedir)
+            val oldIns2 =
+                "                sys.path = list(original_sys_path)\n" +
+                "                if basedir not in sys.path:\n" +
+                "                    sys.path.insert(0, basedir)\n"
+            val newIns2 =
+                "                sys.path = list(original_sys_path)\n" +
+                "                if os.path.abspath(basedir) == os.path.abspath(renpy_base):\n" +
+                "                    if basedir not in sys.path:\n" +
+                "                        sys.path.insert(0, basedir)\n" +
+                "                else:\n" +
+                "                    if renpy_base not in sys.path:\n" +
+                "                        sys.path.insert(0, renpy_base)\n" +
+                "                    if basedir not in sys.path:\n" +
+                "                        sys.path.append(basedir)\n"
+            if (src.contains(oldIns2)) {
+                src = src.replace(oldIns2, newIns2)
+            }
+
+            return src
+        }
 
         fun populateIntent(
             intent: Intent,

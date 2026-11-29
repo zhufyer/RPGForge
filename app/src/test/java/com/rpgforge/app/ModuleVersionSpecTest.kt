@@ -206,6 +206,41 @@ class ModuleVersionSpecTest {
         }
     }
 
+    @Test
+    fun bootstrapPatcherIsIdempotentAndSelfHealsDoublePatch() {
+        val original = """
+    # Make game/ on Android.
+    if renpy.android:
+        if not os.path.exists(basedir + "/game"):
+            os.mkdir(basedir + "/game", 0o777)
+
+    sys.path.insert(0, basedir)
+
+                sys.path = list(original_sys_path)
+                if basedir not in sys.path:
+                    sys.path.insert(0, basedir)
+""".trimStart()
+
+        val once = com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchBootstrapPySource(original)
+        val twice = com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchBootstrapPySource(once)
+        val thrice = com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchBootstrapPySource(twice)
+        assertEquals(once, twice)
+        assertEquals(once, thrice)
+
+        // Simulate 2x and 3x repeated corruption from v102 -> v103
+        val buggyBlock =
+            "    if os.path.abspath(basedir) == os.path.abspath(renpy_base):\n" +
+            "        sys.path.insert(0, basedir)\n" +
+            "    elif basedir not in sys.path:\n" +
+            "        sys.path.append(basedir)\n"
+        val broken2x = once.replace("    sys.path.insert(0, basedir)\n", buggyBlock)
+        val broken3x = broken2x.replace("    sys.path.insert(0, basedir)\n", buggyBlock)
+        assertTrue(broken2x != once)
+        assertTrue(broken3x != broken2x)
+        assertEquals(once, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchBootstrapPySource(broken2x))
+        assertEquals(once, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchBootstrapPySource(broken3x))
+    }
+
     private fun buildSyntheticPck(formatVersion: Int, major: Int, minor: Int, patch: Int): ByteArray {
         val buf = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
         buf.put('G'.code.toByte()).put('D'.code.toByte()).put('P'.code.toByte()).put('C'.code.toByte())
