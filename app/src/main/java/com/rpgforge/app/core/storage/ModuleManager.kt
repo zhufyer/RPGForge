@@ -58,7 +58,7 @@ enum class EngineModuleId(
         engineDetail = "MV / MZ NW.js + Node.js Shim · Classic Profiles",
         archiveFile = "rpgmaker-rf01.5.tar.gz",
         approxSizeLabel = "9 KB",
-        sentinelFile = "rpgforge_shim.js",
+        sentinelFile = "runtime/rpgforge_shim.js",
         expectedSha256 = "1683c68fc519e7a89ad7d39b86e902a69abb7c0f8aa56004c88c345b2d9266fd"
     );
 

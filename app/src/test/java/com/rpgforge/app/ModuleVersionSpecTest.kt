@@ -39,5 +39,53 @@ class ModuleVersionSpecTest {
             assertTrue(mod.primaryDownloadUrl.endsWith(".tar.gz"))
             assertEquals(64, mod.expectedSha256.length)
         }
+        assertEquals("main.py", EngineModuleId.RENPY_8.sentinelFile)
+        assertEquals("main.py", EngineModuleId.RENPY_7.sentinelFile)
+        assertEquals("runtime/rpgforge_shim.js", EngineModuleId.RPGMAKER.sentinelFile)
+    }
+
+    @Test
+    fun realArchivesExtractWithJtarAndContainSentinel() {
+        val modulesDir = java.io.File("/home/user/rf-modules")
+        if (!modulesDir.isDirectory) return
+        EngineModuleId.entries.forEach { mod ->
+            val archive = java.io.File(modulesDir, mod.archiveFile)
+            assertTrue("Missing archive ${archive.path}", archive.isFile)
+            val tmpDir = java.nio.file.Files.createTempDirectory("rf_mod_test_${mod.id}").toFile()
+            try {
+                var count = 0
+                org.kamranzafar.jtar.TarInputStream(
+                    java.util.zip.GZIPInputStream(java.io.BufferedInputStream(java.io.FileInputStream(archive)))
+                ).use { tis ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val entry = tis.nextEntry ?: break
+                        val rawName = entry.name?.trimStart('/') ?: continue
+                        if (rawName.isBlank()) continue
+                        val outFile = java.io.File(tmpDir, rawName)
+                        if (entry.isDirectory) {
+                            outFile.mkdirs()
+                        } else {
+                            outFile.parentFile?.mkdirs()
+                            java.io.FileOutputStream(outFile).use { fos ->
+                                while (true) {
+                                    val n = tis.read(buf)
+                                    if (n <= 0) break
+                                    fos.write(buf, 0, n)
+                                }
+                            }
+                            count++
+                        }
+                    }
+                }
+                val sentinel = java.io.File(tmpDir, mod.sentinelFile)
+                assertTrue(
+                    "Sentinel ${mod.sentinelFile} missing after jtar extraction of ${mod.archiveFile} ($count files)",
+                    sentinel.isFile && sentinel.length() > 0L
+                )
+            } finally {
+                tmpDir.deleteRecursively()
+            }
+        }
     }
 }
