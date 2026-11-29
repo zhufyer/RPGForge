@@ -6,8 +6,61 @@ from __future__ import print_function, absolute_import
 import hashlib
 import os
 import sys
+import time
 import traceback
 import warnings
+
+
+class _TeeStream(object):
+    """Forwards stdout/stderr to both the original stream and rpgforge_renpy_session.log."""
+    def __init__(self, orig, log_path):
+        self._orig = orig
+        self._log_path = log_path
+
+    def write(self, data):
+        if self._orig is not None:
+            try:
+                self._orig.write(data)
+            except Exception:
+                pass
+        if data and self._log_path:
+            try:
+                with open(self._log_path, "a") as f:
+                    if not isinstance(data, str):
+                        data = str(data)
+                    f.write(data)
+                    f.flush()
+            except Exception:
+                pass
+
+    def flush(self):
+        if self._orig is not None:
+            try:
+                self._orig.flush()
+            except Exception:
+                pass
+
+    def isatty(self):
+        return False
+
+    def __getattr__(self, name):
+        return getattr(self._orig, name)
+
+
+def _install_session_tee():
+    pub = os.environ.get("ANDROID_PUBLIC", "")
+    if not pub:
+        return
+    try:
+        log_path = os.path.join(pub, "rpgforge_renpy_session.log")
+        with open(log_path, "w") as f:
+            f.write("[RPGForgeRenPy] Session log opened\n")
+        if not isinstance(sys.stdout, _TeeStream):
+            sys.stdout = _TeeStream(sys.stdout, log_path)
+        if not isinstance(sys.stderr, _TeeStream):
+            sys.stderr = _TeeStream(sys.stderr, log_path)
+    except Exception:
+        pass
 
 
 def _boot_log(msg):
@@ -268,6 +321,8 @@ android = ("ANDROID_PRIVATE" in os.environ)
 
 
 def main():
+    _install_session_tee()
+    start_ts = time.time()
     try:
         renpy_base = path_to_renpy_base()
         ext_root, ext_gamedir = _resolve_game_paths()
@@ -317,6 +372,23 @@ def main():
         renpy.__main__ = sys.modules[__name__]
         _boot_log("Entering renpy.bootstrap.bootstrap()...")
         renpy.bootstrap.bootstrap(renpy_base)
+        _boot_log("renpy.bootstrap.bootstrap() returned normally.")
+
+        # If Ren'Py caught a fatal game exception internally and wrote a fresh traceback.txt,
+        # report it to RPGForge so the user immediately sees why the game closed.
+        for tb_dir in (os.environ.get("ANDROID_PUBLIC", ""), ext_root):
+            if not tb_dir:
+                continue
+            tb_file = os.path.join(tb_dir, "traceback.txt")
+            try:
+                if os.path.isfile(tb_file) and os.path.getmtime(tb_file) >= (start_ts - 2.0):
+                    with open(tb_file, "r") as f:
+                        tb_text = f.read()
+                    if tb_text.strip():
+                        _report_fatal_error(tb_text[-4000:])
+                        break
+            except Exception:
+                pass
     except SystemExit as se:
         code = getattr(se, "code", 0)
         if code not in (None, 0):

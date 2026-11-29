@@ -1,6 +1,8 @@
 package com.rpgforge.app.engine.renpy
 
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -260,6 +262,15 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         // 4. Keep on-device bootloader & bootstrap.py/loader.py up to date
         syncRenpyBootloader(privateDir)
 
+        val currentEngine = if (getModuleSubdir() == EngineModuleId.RENPY_7.dirName) EngineType.RENPY_7 else EngineType.RENPY_8
+        RenpySessionTracker.updateActiveSession(
+            context = this,
+            moduleLabel = moduleVersionLabel,
+            engineType = currentEngine,
+            gameTitle = gameTitle,
+            gameDir = gameDir
+        )
+
         super.onCreate(savedInstanceState)
         applyImmersiveFullscreen()
         installRpgForgeOverlays()
@@ -339,9 +350,20 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
 
         runCatching { File(gameDir, "rpgforge_renpy_error.txt").delete() }
         runCatching { File(publicDir, "rpgforge_renpy_error.txt").delete() }
+        runCatching { File(publicDir, "rpgforge_renpy_session.log").delete() }
+    }
+
+    override fun reportStartupError(summary: String?, detail: String?) {
+        super.reportStartupError(summary, detail)
+        RenpySessionTracker.updateActiveSession(
+            context = this,
+            errorSummary = summary,
+            errorDetail = detail
+        )
     }
 
     override fun onNativeMainFinished(exitCode: Int) {
+        RenpySessionTracker.updateActiveSession(context = this, exitCode = exitCode)
         val pubErr = File(getExternalFilesDir(null), "rpgforge_renpy_error.txt")
         val gameErr = File(gameDir, "rpgforge_renpy_error.txt")
         val hadStartupError = exitCode != 0 ||
@@ -363,6 +385,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
 
     override fun onRenpyPresplashHidden() {
         presplashHidden = true
+        RenpySessionTracker.markFirstFrameShown(this)
         hideLoadingOverlay()
     }
 
@@ -382,7 +405,10 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     NativeGameOverlayHelper.showExitConfirmModal(
                         activity = this,
                         hostContainer = root,
-                        onConfirm = { finish() },
+                        onConfirm = {
+                            RenpySessionTracker.markUserExit(this)
+                            finish()
+                        },
                         onCancel = { applyImmersiveFullscreen() }
                     )
                 }
@@ -615,7 +641,10 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 onToggleQuickBar = { show -> quickBarView?.visibility = if (show) View.VISIBLE else View.GONE },
                 onToggleKeyboard = { toggleSoftKeyboard() },
                 onShowLogs = { showRenpyLogViewer() },
-                onExitConfirmed = { finish() },
+                onExitConfirmed = {
+                    RenpySessionTracker.markUserExit(this)
+                    finish()
+                },
                 onDismissDrawer = {
                     activeDrawerView = null
                     applyImmersiveFullscreen()
@@ -666,15 +695,20 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
 
     private fun showRenpyLogViewer(exitCode: Int = 0, isFatalExit: Boolean = false) {
         if (showingErrorDialog && isFatalExit) return
-        if (isFatalExit) showingErrorDialog = true
+        if (isFatalExit) {
+            showingErrorDialog = true
+            RenpySessionTracker.markDiagShownInEngine(this)
+        }
 
+        val pubDir = getExternalFilesDir(null)
         val candidates = listOf(
-            File(getExternalFilesDir(null), "rpgforge_renpy_error.txt"),
+            File(pubDir, "rpgforge_renpy_error.txt"),
             File(gameDir, "rpgforge_renpy_error.txt"),
+            File(pubDir, "rpgforge_renpy_boot.log"),
+            File(pubDir, "rpgforge_renpy_session.log"),
             File(gameDir, "traceback.txt"),
             File(gameDir, "log.txt"),
-            File(getExternalFilesDir(null), "rpgforge_renpy_boot.log"),
-            File(getExternalFilesDir(null), "log.txt")
+            File(pubDir, "log.txt")
         )
         val sb = StringBuilder()
         sb.append("Module: $moduleVersionLabel (exitCode=$exitCode)\n")
@@ -691,7 +725,9 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         }
 
         var foundAny = !mLastStartupErrorSummary.isNullOrBlank()
+        val seenPaths = HashSet<String>()
         for (f in candidates) {
+            if (!seenPaths.add(f.absolutePath)) continue
             if (f.isFile && f.length() > 0L) {
                 foundAny = true
                 sb.append("=== ${f.name} ===\n")
@@ -702,9 +738,10 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         }
         if (!foundAny) sb.append("No Ren'Py error or log files written yet.")
 
+        val logReportText = sb.toString()
         val scroll = ScrollView(this)
         val tv = TextView(this).apply {
-            text = sb.toString()
+            text = logReportText
             setTextColor(Color.parseColor("#E0E4EC"))
             textSize = 11.5f
             typeface = Typeface.MONOSPACE
@@ -725,6 +762,14 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             .setPositiveButton(if (isFatalExit) "Exit" else "Close") { _, _ ->
                 if (isFatalExit) finish()
             }
+            .setNegativeButton("Copy Log") { _, _ ->
+                runCatching {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("RPGForge Ren'Py Log", logReportText))
+                    Toast.makeText(this, "Log copied to clipboard", Toast.LENGTH_SHORT).show()
+                }
+                if (isFatalExit) finish()
+            }
 
         if (altInstalled) {
             builder.setNeutralButton(altLabel) { _, _ ->
@@ -732,7 +777,10 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 launchAlternateRenpyEngine(targetRenpy7 = !thisIsRenpy7)
             }
         } else if (!isFatalExit) {
-            builder.setNeutralButton("Exit Game") { _, _ -> finish() }
+            builder.setNeutralButton("Exit Game") { _, _ ->
+                RenpySessionTracker.markUserExit(this)
+                finish()
+            }
         }
 
         builder.setOnDismissListener {

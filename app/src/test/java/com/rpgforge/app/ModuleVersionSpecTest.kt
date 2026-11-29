@@ -241,6 +241,33 @@ class ModuleVersionSpecTest {
         assertEquals(once, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchBootstrapPySource(broken3x))
     }
 
+    @Test
+    fun renpyCrashReasonDiagnosisCategorizesCommonFailures() {
+        val pyMismatch = com.rpgforge.app.engine.renpy.RenpySessionTracker.diagnoseReason(
+            firstFrame = false,
+            exitCode = 1,
+            engineType = EngineType.RENPY_8,
+            combinedError = "SyntaxError: Missing parentheses in call to 'print'"
+        )
+        assertTrue(pyMismatch.contains("Ren'Py 7"))
+
+        val nativeCrash = com.rpgforge.app.engine.renpy.RenpySessionTracker.diagnoseReason(
+            firstFrame = false,
+            exitCode = null,
+            engineType = EngineType.RENPY_8,
+            combinedError = "Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR)"
+        )
+        assertTrue(nativeCrash.contains("SIGSEGV"))
+
+        val scriptErr = com.rpgforge.app.engine.renpy.RenpySessionTracker.diagnoseReason(
+            firstFrame = false,
+            exitCode = 0,
+            engineType = EngineType.RENPY_8,
+            combinedError = "Traceback (most recent call last):\n  File \"game/script.rpy\", line 12\nTypeError: expected string"
+        )
+        assertTrue(scriptErr.contains("TypeError"))
+    }
+
     private fun buildSyntheticPck(formatVersion: Int, major: Int, minor: Int, patch: Int): ByteArray {
         val buf = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
         buf.put('G'.code.toByte()).put('D'.code.toByte()).put('P'.code.toByte()).put('C'.code.toByte())

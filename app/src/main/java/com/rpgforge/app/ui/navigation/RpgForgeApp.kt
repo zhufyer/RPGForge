@@ -9,6 +9,7 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,18 +20,32 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +61,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -67,8 +84,10 @@ import com.rpgforge.app.core.storage.SettingsStore
 import com.rpgforge.app.core.storage.ShortcutHelper
 import com.rpgforge.app.engine.easyrpg.EasyRpgPlayerActivity
 import com.rpgforge.app.engine.godot.GodotRuntimeBridge
+import com.rpgforge.app.engine.renpy.RenpyCrashReport
 import com.rpgforge.app.engine.renpy.RenpyLaunchOptions
 import com.rpgforge.app.engine.renpy.RenpyRuntimeBridge
+import com.rpgforge.app.engine.renpy.RenpySessionTracker
 import com.rpgforge.app.engine.rgss.RgssPlayerActivity
 import com.rpgforge.app.engine.web.WebRuntimeActivity
 import com.rpgforge.app.ui.components.ModuleAutoInstallDialog
@@ -80,9 +99,17 @@ import com.rpgforge.app.ui.screens.SettingsScreen
 import com.rpgforge.app.ui.screens.StorageBrowseMode
 import com.rpgforge.app.ui.screens.StorageBrowserDialog
 import com.rpgforge.app.ui.theme.AmoledBackground
+import com.rpgforge.app.ui.theme.ForgeAmber
+import com.rpgforge.app.ui.theme.ForgeAmberBorder
+import com.rpgforge.app.ui.theme.ForgeAmberContainer
 import com.rpgforge.app.ui.theme.ForgeEmerald
+import com.rpgforge.app.ui.theme.M3OnPrimary
+import com.rpgforge.app.ui.theme.M3OnSurface
 import com.rpgforge.app.ui.theme.M3OnSurfaceVariant
 import com.rpgforge.app.ui.theme.M3OutlineVariant
+import com.rpgforge.app.ui.theme.M3Primary
+import com.rpgforge.app.ui.theme.SurfaceContainer
+import com.rpgforge.app.ui.theme.SurfaceContainerLow
 import com.rpgforge.app.ui.theme.SurfaceContainerLowest
 import kotlinx.coroutines.launch
 import java.io.File
@@ -118,6 +145,7 @@ fun RpgForgeApp(
     var pendingManualPick by remember { mutableStateOf<PendingManualPick?>(null) }
     var activeBrowserMode by remember { mutableStateOf<StorageBrowseMode?>(null) }
     var pendingAutoInstallLaunch by remember { mutableStateOf<GameEntry?>(null) }
+    var renpyCrashReport by remember { mutableStateOf<RenpyCrashReport?>(null) }
 
     var iconPickCallback by remember { mutableStateOf<((String) -> Unit)?>(null) }
     var rtpStatuses by remember { mutableStateOf<List<RtpPackageStatus>>(emptyList()) }
@@ -126,6 +154,16 @@ fun RpgForgeApp(
     fun requestSmartLaunch(game: GameEntry) {
         val required = game.engineType.requiredModule
         if (ModuleManager.isInstalled(context, required)) {
+            if (game.engineType.isRenpyEngine) {
+                RenpySessionTracker.startSession(
+                    context = context,
+                    gameId = game.id,
+                    gameTitle = game.title,
+                    gameDir = game.rootPath,
+                    engineType = game.engineType,
+                    moduleLabel = required.targetVersion
+                )
+            }
             scope.launch { repo.recordSession(game.id, 60) }
             launchGameActivity(context, game, prefs)
         } else {
@@ -148,6 +186,10 @@ fun RpgForgeApp(
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasStoragePerm = SafPathResolver.hasFullStorageAccess(context)
                 ModuleManager.refreshAll(context)
+                val report = RenpySessionTracker.consumeAbnormalExitReport(context)
+                if (report != null) {
+                    renpyCrashReport = report
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -461,6 +503,144 @@ fun RpgForgeApp(
                     }
                 },
                 onDismiss = { activeBrowserMode = null }
+            )
+        }
+
+        renpyCrashReport?.let { report ->
+            val altEngine = if (report.engineType == EngineType.RENPY_8) EngineType.RENPY_7 else EngineType.RENPY_8
+            AlertDialog(
+                onDismissRequest = { renpyCrashReport = null },
+                containerColor = SurfaceContainerLow,
+                shape = RoundedCornerShape(20.dp),
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = ForgeAmber,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                "Game Closed Unexpectedly",
+                                color = M3OnSurface,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "${report.gameTitle}  ·  ${report.engineType.displayName}",
+                                color = M3OnSurfaceVariant,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(ForgeAmberContainer)
+                                .border(1.dp, ForgeAmberBorder, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "Why it closed",
+                                    color = ForgeAmber,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    report.likelyReason,
+                                    color = Color(0xFFFEF3C7),
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 120.dp, max = 280.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SurfaceContainer)
+                                .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                                .padding(10.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = report.fullLog,
+                                    color = Color(0xFFE0E4EC),
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    copyToClipboard(context, report.fullLog)
+                                    statusBanner = "Crash log copied to clipboard"
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Copy Log", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            Button(
+                                onClick = {
+                                    renpyCrashReport = null
+                                    val matchingGame = games.firstOrNull {
+                                        (report.gameId > 0L && it.id == report.gameId) ||
+                                            it.rootPath == report.gameDir
+                                    }
+                                    if (matchingGame != null) {
+                                        val updated = matchingGame.copy(engineType = altEngine)
+                                        scope.launch {
+                                            repo.updateGame(updated)
+                                            requestSmartLaunch(updated)
+                                        }
+                                    } else {
+                                        requestSmartLaunch(
+                                            GameEntry(
+                                                title = report.gameTitle,
+                                                rootPath = report.gameDir,
+                                                entryFile = report.gameDir,
+                                                engineType = altEngine
+                                            )
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Rounded.SwapHoriz, null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Try ${altEngine.displayName}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { renpyCrashReport = null }) {
+                        Text("Close", color = M3OnSurfaceVariant)
+                    }
+                }
             )
         }
 
