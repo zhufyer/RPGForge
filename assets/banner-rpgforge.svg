@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360">
+  <defs>
+    <linearGradient id="bBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070B14"/>
+      <stop offset="52%" stop-color="#0B1322"/>
+      <stop offset="100%" stop-color="#050810"/>
+    </linearGradient>
+    <radialGradient id="bGlowL" cx="22%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#2563EB" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bGlowR" cx="84%" cy="55%" r="36%">
+      <stop offset="0%" stop-color="#478CBF" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bBorder" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#334155" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#478CBF" stop-opacity="0.65"/>
+    </linearGradient>
+    <linearGradient id="bSlash" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#22D3EE" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bHexOuter" x1="12%" y1="5%" x2="88%" y2="95%">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="40%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="bBladeL" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#ECFEFF"/>
+      <stop offset="45%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="bBladeR" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <linearGradient id="bCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Main Banner Canvas -->
+  <rect x="2" y="2" width="1276" height="356" rx="28" fill="url(#bBg)" stroke="url(#bBorder)" stroke-width="2.5"/>
+  <rect x="2" y="2" width="1276" height="356" rx="28" fill="url(#bGlowL)"/>
+  <rect x="2" y="2" width="1276" height="356" rx="28" fill="url(#bGlowR)"/>
+
+  <!-- Architectural Diagonal Slash Accents -->
+  <line x1="780" y1="358" x2="1060" y2="2" stroke="url(#bSlash)" stroke-width="2"/>
+  <line x1="818" y1="358" x2="1098" y2="2" stroke="url(#bSlash)" stroke-width="1" opacity="0.5"/>
+  <line x1="940" y1="358" x2="1220" y2="2" stroke="url(#bSlash)" stroke-width="1.5" opacity="0.35"/>
+
+  <!-- Left Master Logo Mark -->
+  <g transform="translate(68, 74) scale(0.415)">
+    <rect x="8" y="8" width="496" height="496" rx="112" fill="#080E19" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="8"/>
+    <polygon points="256,56 426,154 426,350 256,448 86,350 86,154" fill="url(#bHexOuter)"/>
+    <polygon points="256,78 407,165 407,339 256,426 105,339 105,165" fill="#09111E"/>
+    <polygon points="256,92 395,172 395,332 256,412 117,332 117,172" fill="none" stroke="url(#bCyan)" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M 152,326 L 360,326 L 336,354 L 352,374 L 160,374 L 176,354 Z" fill="url(#bHexOuter)"/>
+    <path d="M 140,262 L 216,248 L 256,266 L 296,248 L 372,262 L 344,292 L 288,284 L 256,302 L 224,284 L 168,292 Z" fill="url(#bHexOuter)"/>
+    <polygon points="256,102 222,162 232,272 256,290" fill="url(#bBladeL)"/>
+    <polygon points="256,102 290,162 280,272 256,290" fill="url(#bBladeR)"/>
+    <line x1="256" y1="112" x2="256" y2="276" stroke="#ECFEFF" stroke-width="4" stroke-linecap="round"/>
+    <rect x="245" y="294" width="22" height="44" rx="4" fill="#334155"/>
+    <polygon points="256,336 274,352 256,368 238,352" fill="url(#bCyan)"/>
+    <polygon points="256,343 265,352 256,361 247,352" fill="#ECFEFF"/>
+    <polygon points="256,252 273,270 256,288 239,270" fill="#0B1320" stroke="#67E8F9" stroke-width="4"/>
+    <polygon points="256,260 265,270 256,280 247,270" fill="#ECFEFF"/>
+  </g>
+
+  <!-- Title & Studio Tagline -->
+  <text x="312" y="160" font-family="DejaVu Sans, Arial, sans-serif" font-weight="900" font-size="64" letter-spacing="1.5" fill="#F8FAFC">RPGForge</text>
+
+  <!-- Clean Version Pill -->
+  <rect x="706" y="122" width="94" height="34" rx="17" fill="#0F2438" stroke="#38BDF8" stroke-width="1.8"/>
+  <text x="753" y="145" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="#67E8F9">v1.0.0</text>
+
+  <text x="314" y="206" font-family="DejaVu Sans, Arial, sans-serif" font-weight="500" font-size="21" fill="#94A3B8">Play PC RPGs, Visual Novels &amp; Indie Games on Android</text>
+
+  <!-- Clean Supported Engine Pills -->
+  <g transform="translate(314, 238)">
+    <rect x="0" y="0" width="148" height="36" rx="10" fill="#0C1926" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.4"/>
+    <circle cx="20" cy="18" r="5" fill="#38BDF8"/>
+    <text x="36" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#E2E8F0">RPG Maker</text>
+
+    <rect x="162" y="0" width="136" height="36" rx="10" fill="#1F0D1A" stroke="#F43F5E" stroke-opacity="0.55" stroke-width="1.4"/>
+    <circle cx="182" cy="18" r="5" fill="#FB7185"/>
+    <text x="198" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#E2E8F0">Ren'Py 7/8</text>
+
+    <rect x="312" y="0" width="136" height="36" rx="10" fill="#0B1C2E" stroke="#478CBF" stroke-opacity="0.65" stroke-width="1.4"/>
+    <circle cx="332" cy="18" r="5" fill="#478CBF"/>
+    <text x="348" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#E2E8F0">Godot 3/4</text>
+  </g>
+
+  <!-- Right-Side Minimal Studio Engine Showcase Tiles -->
+  <g transform="translate(920, 72)">
+    <rect x="0" y="0" width="304" height="216" rx="22" fill="#09101C" fill-opacity="0.90" stroke="#1E293B" stroke-width="1.8"/>
+    <text x="24" y="34" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="11.5" letter-spacing="2" fill="#64748B">MODULAR ENGINES</text>
+
+    <!-- Row 1: RPG Maker -->
+    <rect x="20" y="50" width="264" height="44" rx="12" fill="#0E1726" stroke="#1E293B" stroke-width="1"/>
+    <circle cx="42" cy="72" r="6.5" fill="#38BDF8"/>
+    <text x="60" y="77" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#F1F5F9">RPG Maker</text>
+    <text x="268" y="77" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="12" fill="#94A3B8">2K – MZ</text>
+
+    <!-- Row 2: Ren'Py -->
+    <rect x="20" y="104" width="264" height="44" rx="12" fill="#0E1726" stroke="#1E293B" stroke-width="1"/>
+    <circle cx="42" cy="126" r="6.5" fill="#FB7185"/>
+    <text x="60" y="131" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#F1F5F9">Ren'Py</text>
+    <text x="268" y="131" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="12" fill="#94A3B8">8.5 · 7.7</text>
+
+    <!-- Row 3: Godot -->
+    <rect x="20" y="158" width="264" height="44" rx="12" fill="#0E1726" stroke="#1E293B" stroke-width="1"/>
+    <circle cx="42" cy="180" r="6.5" fill="#478CBF"/>
+    <text x="60" y="185" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#F1F5F9">Godot</text>
+    <text x="268" y="185" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="12" fill="#94A3B8">4.5 · 3.6</text>
+  </g>
+</svg>

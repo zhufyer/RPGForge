@@ -1,68 +1,50 @@
-# RPGForge
+<p align="center">
+  <img src="assets/banner-rpgforge.svg" alt="RPGForge" width="100%" />
+</p>
 
-**RPGForge** is a multi-engine Android game player and library launcher built with **Kotlin**, **Jetpack Compose**, **Material 3 Pure AMOLED (`#000000`)**, **JNI/C++**, and native **Ren'Py 7 & 8 (RAPT)** companion cores.
+<p align="center">
+  <a href="https://github.com/zhufyer/RPGForge/releases/tag/v1.0.0">
+    <img src="https://img.shields.io/badge/Release-v1.0.0-22D3EE?style=for-the-badge&logo=android&logoColor=white&labelColor=0B1322" alt="Release v1.0.0" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-38BDF8?style=for-the-badge&labelColor=0B1322" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/Arch-ARM64%20%7C%20ARMv7-478CBF?style=for-the-badge&labelColor=0B1322" alt="ARM64 / ARMv7" />
+</p>
 
-It runs **RPG Maker MV, MZ, XP, VX, VX Ace, 2000, and 2003** as well as **Ren'Py 7.x and Ren'Py 8.x** visual novels directly from device storage — with ultra-fast 2-phase directory browsing, lazy zero-walk VFS boot, live in-game cheats, automated game/icon detection, and an engine-first architecture ready for future engines like Godot.
+**RPGForge** is an Android game launcher and runtime hub for playing PC RPGs, visual novels, and indie titles directly from your device storage. Add your game folders, and RPGForge automatically identifies the engine, extracts artwork, and prepares the right module.
 
-## Key Features
+---
 
-- **Ultra-Fast Browsing, Scanning & Instant Boot (v2.2.0)**
-  - **2-Phase Storage Browser**: Opens folders in under 15ms (zero blocking spinner), remembers your last visited folder, includes a live instant filter bar, and streams Gamepad-Folder badges asynchronously with automatic cancellation.
-  - **Lazy Per-Directory VFS**: Eliminates blocking full-folder walks at MV/MZ launch — boots 10,000+ file RPG Maker games instantly while preserving case-insensitive resolution, directory lookups, and `.m4a ↔ .ogg` audio fallback.
-  - **Smart Multi-Engine Scanner**: Single-syscall directory maps, `lastModified`-cached fingerprinting, early-exit nested scanning, and expanded media/system directory exclusions (`DCIM`, `Pictures`, `WhatsApp`, `Telegram`, `MIUI`, etc.).
-- **Ren'Py 7.x & Ren'Py 8.x Native Support (v2.2.0)**
-  - Auto-detects Ren'Py 8 (Python 3.9+) vs. Ren'Py 7 (Python 2.7) from `lib/py3-*` / `lib/py2-*` / `renpy/__init__.py`, extracts titles from `game/options.rpy`, reads `RPA-2.0` / `RPA-3.0` archive headers, and pulls `window_icon.png` / `icon.ico` / `.exe` icons.
-  - Ships two reproducible official-RAPT companion plugin APKs (`plugins/renpy/`): **`RPGForge-RenPy8-Plugin.apk`** (Ren'Py 8.3.6 / Python 3.9) and **`RPGForge-RenPy7-Plugin.apk`** (Ren'Py 7.7.1 / Python 2.7), with renderer selection (`Auto` / `GLES2` / `ANGLE`), hardware video decoding, developer console/cheats, and per-game isolated saves.
-- **RPG Maker MV & MZ WebView Engine**
-  - Custom `CaseInsensitiveVfs` and `WebViewAssetLoader` (case-insensitive paths, directory resolution, `.m4a ↔ .ogg` audio fallback, missing asset guards).
-  - Full NW.js / Node.js `fs` & `path` shim (`rpgforge_shim.js` + `NwjsNodeBridge.kt`) supporting `DKTools`, `DKTools_Localization`, `StorageManager`, and community plugins.
-  - Rate-limited exception guard, PIXI texture clamp, Canvas 2D fallback, customizable virtual gamepad, and live Cheat Engine (God Mode, Gold, Speed, Max Level/Stats, Walk Through Walls).
-- **RPG Maker XP / VX / VX Ace & 2000 / 2003**
-  - Isolated processes (`:engine_web`, `:engine_rgss`, `:engine_easyrpg`, `:engine_renpy`) with RTP package manager and native PE/ICO binary icon extraction (`BinaryIconExtractor.kt`).
-- **Material 3 Pure AMOLED UI**
-  - True `#000000` AMOLED canvas, English LTR, 3-column / 2-column / List library views, top-bar Settings tree (`Settings -> Engines -> RPG Maker / Ren'Py / Godot`), and Gamepad-highlighted folder browser.
+## Supported Engines
 
-## Repository Structure
+| Icon | Module | Games Supported | Delivery |
+| :---: | :--- | :--- | :--- |
+| <img src="assets/icon-module-rpgmaker.svg" width="52" alt="RPG Maker" /> | **RPG Maker** | RPG Maker 2000, 2003, XP, VX, VX Ace, MV, MZ | In-app module |
+| <img src="assets/icon-module-renpy8.svg" width="52" alt="Ren'Py 8" /> | **Ren'Py 8** | Ren'Py 8.x visual novels (Python 3) | In-app module |
+| <img src="assets/icon-module-renpy7.svg" width="52" alt="Ren'Py 7" /> | **Ren'Py 7** | Ren'Py 7.x visual novels (Python 2) | In-app module |
+| <img src="assets/icon-module-godot4.svg" width="52" alt="Godot 4" /> | **Godot 4** | Godot 4.x games (`.pck`, embedded `.exe`, `project.godot`) | Companion APK |
+| <img src="assets/icon-module-godot3.svg" width="52" alt="Godot 3" /> | **Godot 3** | Godot 3.x games (`.pck`, embedded `.exe`, `project.godot`) | Companion APK |
 
-```text
-RPGForge/
-├── app/
-│   ├── src/main/
-│   │   ├── assets/runtime/rpgforge_shim.js      # MV/MZ NW.js & Node.js runtime shim
-│   │   ├── cpp/                                 # Native JNI / RGSS & EasyRPG bridge
-│   │   ├── java/com/rpgforge/app/
-│   │   │   ├── core/                            # Models, fast GameDetector, RpaArchiveReader, PE/ICO extractor, Room DB
-│   │   │   ├── engine/                          # Isolated Web (MV/MZ), RGSS, EasyRPG & Ren'Py 7/8 bridges
-│   │   │   └── ui/                              # Compose Pure AMOLED UI, 2-phase StorageBrowser, Settings tree
-│   │   └── res/
-│   └── src/test/                                # JUnit unit tests (BinaryIconExtractorTest, RenpyAndFastDetectorTest)
-├── plugins/renpy/                               # Official-RAPT Ren'Py 8.3.6 & 7.7.1 companion plugin source & builder
-├── tests/runtime_qa_suite.mjs                   # Playwright Chromium MV/MZ runtime QA suite (8/8)
-├── LICENSE                                      # Proprietary — Personal Use Only
-└── README.md
-```
+---
 
-## Building
+## Highlights
 
-Requires **JDK 17**, **Android SDK (API 35)**, **Android NDK 27.2.12479018**, and **Gradle 8.11+**:
+- **Automatic Detection** — Recognizes RPG Maker, Ren'Py 7/8, and Godot 3/4 games on sight, pulling titles and cover icons directly from your game files.
+- **Modular Runtimes** — Download only the engine modules you actually play. RPG Maker and Ren'Py modules install inside the app; Godot 4 and Godot 3 install as dedicated companion modules.
+- **In-Game Controls & Overlay** — Draggable floating menu, virtual quick keys, renderer switching (Vulkan / OpenGL ES), cheats for RPG Maker, and clean fullscreen gameplay.
+- **Pure AMOLED Interface** — Fast dark library with grid and list layouts, per-engine filtering, cover art customization, and instant folder browsing.
 
-```bash
-# Main RPGForge APK
-./gradlew :app:testDebugUnitTest
-./gradlew :app:assembleDebug
+---
 
-# Ren'Py 8.3.6 & Ren'Py 7.7.1 Companion Plugin APKs
-python3 plugins/renpy/build_renpy_plugins.py renpy8 renpy7
-```
+## Getting Started
 
-## Verification
+1. Download **`RPGForge-v1.0.0.apk`** from the [Releases](https://github.com/zhufyer/RPGForge/releases/tag/v1.0.0) page and install it on your Android device.
+2. Open **RPGForge** and grant storage access so the app can read your PC game folders.
+3. Tap **+** to pick a game folder or scan a directory.
+4. Tap **Play** — if an engine module isn't installed yet, RPGForge downloads and sets it up automatically.
 
-- **JUnit**: 6/6 passing (`BinaryIconExtractorTest` 3/3 + `RenpyAndFastDetectorTest` 3/3)
-- **Playwright Chromium QA (`tests/runtime_qa_suite.mjs`)**: 8/8 passing (0 console/runtime errors)
-- **APK Signatures**: Verified via `apksigner verify` (APK Signature Scheme v2) across `RPGForge-v2.2.0.apk`, `RPGForge-RenPy8-Plugin.apk`, and `RPGForge-RenPy7-Plugin.apk`
+---
 
-## License
-
-Copyright (c) 2026 ZhuFyer (@zhufyer). All rights reserved.
-
-This project is licensed for **personal, non-commercial use only**. Redistribution, modification, or commercial use without prior written permission from the copyright holder is prohibited. See [LICENSE](LICENSE) for full terms.
+<p align="center">
+  <img src="assets/logo-rpgforge.svg" width="48" alt="RPGForge Logo" /><br/>
+  <sub>RPGForge v1.0.0 · <a href="LICENSE">License</a></sub>
+</p>

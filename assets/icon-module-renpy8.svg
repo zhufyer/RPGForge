@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="squircleClip">
+      <rect x="8" y="8" width="496" height="496" rx="112"/>
+    </clipPath>
+    <!-- Exact 45-degree diagonal split: Top-Left = RPGForge, Bottom-Right = Engine -->
+    <clipPath id="clipTopLeft">
+      <polygon points="0,0 512,0 0,512"/>
+    </clipPath>
+    <clipPath id="clipBottomRight">
+      <polygon points="512,0 512,512 0,512"/>
+    </clipPath>
+
+    <radialGradient id="rfBg" cx="28%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#122742"/>
+      <stop offset="60%" stop-color="#09101C"/>
+      <stop offset="100%" stop-color="#04070D"/>
+    </radialGradient>
+    <radialGradient id="engBg" cx="72%" cy="72%" r="72%">
+      <stop offset="0%" stop-color="#43102B"/>
+      <stop offset="65%" stop-color="#230A18"/>
+      <stop offset="100%" stop-color="#05080F"/>
+    </radialGradient>
+    <linearGradient id="slashGlow" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="50%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#FDA4AF"/>
+    </linearGradient>
+    <linearGradient id="frameGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67E8F9" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#475569" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#FDA4AF" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="rfHex" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="55%" stop-color="#94A3B8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="rfBladeL" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#ECFEFF"/>
+      <stop offset="45%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="rfBladeR" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <linearGradient id="engGrad" x1="20%" y1="10%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#FDA4AF"/>
+      <stop offset="55%" stop-color="#F43F5E"/>
+      <stop offset="100%" stop-color="#9F1239"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#squircleClip)">
+    <!-- ===================== TOP-LEFT HALF: RPGFORGE ===================== -->
+    <g clip-path="url(#clipTopLeft)">
+      <rect x="0" y="0" width="512" height="512" fill="url(#rfBg)"/>
+      <!-- Subtle Blueprint Forge Lines -->
+      <circle cx="176" cy="176" r="145" fill="#22D3EE" opacity="0.10"/>
+
+      <!-- RPGForge Forged Hex & Broadsword (positioned boldly in top-left half, sliced cleanly by diagonal) -->
+      <g transform="translate(-26, -24) scale(0.86)">
+        <polygon points="256,56 426,154 426,350 256,448 86,350 86,154" fill="url(#rfHex)"/>
+        <polygon points="256,78 407,165 407,339 256,426 105,339 105,165" fill="#0A1220"/>
+        <polygon points="256,92 395,172 395,332 256,412 117,332 117,172"
+                 fill="none" stroke="#38BDF8" stroke-width="6" stroke-linejoin="round" opacity="0.92"/>
+
+        <!-- Crossguard -->
+        <path d="M 140,262 L 216,248 L 256,266 L 296,248 L 372,262 L 344,292 L 288,284 L 256,302 L 224,284 L 168,292 Z"
+              fill="url(#rfHex)"/>
+        <!-- Blade -->
+        <polygon points="256,102 220,164 232,272 256,290" fill="url(#rfBladeL)"/>
+        <polygon points="256,102 292,164 280,272 256,290" fill="url(#rfBladeR)"/>
+        <line x1="256" y1="114" x2="256" y2="274" stroke="#ECFEFF" stroke-width="5" stroke-linecap="round"/>
+        <!-- Core Jewel -->
+        <polygon points="256,252 274,270 256,288 238,270" fill="#0B1320" stroke="#67E8F9" stroke-width="4"/>
+        <polygon points="256,260 265,270 256,280 247,270" fill="#ECFEFF"/>
+      </g>
+    </g>
+
+    <!-- ===================== BOTTOM-RIGHT HALF: ENGINE ===================== -->
+    <g clip-path="url(#clipBottomRight)">
+      <rect x="0" y="0" width="512" height="512" fill="url(#engBg)"/>
+      <circle cx="344" cy="344" r="165" fill="#F43F5E" opacity="0.16"/>
+      
+      <!-- Stylized Ren'Py Visual Novel Crest in lower-right diagonal -->
+      <g transform="translate(216, 212) scale(0.92)">
+        <!-- Back Tilted Dialogue Card -->
+        <rect x="34" y="16" width="176" height="148" rx="28" fill="#9F1239" opacity="0.72" transform="rotate(8 122 90)"/>
+        <!-- Primary Luminous VN Dialogue Card -->
+        <rect x="24" y="28" width="184" height="146" rx="28" fill="url(#engGrad)"/>
+        <!-- Inner Dark Glass Story Frame -->
+        <rect x="38" y="42" width="156" height="118" rx="18" fill="#120714" fill-opacity="0.78"/>
+        <!-- Speech Bubble Tail -->
+        <polygon points="78,170 112,216 138,170" fill="#F43F5E"/>
+
+        <!-- Story Chapter / Dialogue Bars + VN Sparkle Star -->
+        <rect x="58" y="68" width="114" height="14" rx="7" fill="#FFFFFF" opacity="0.95"/>
+        <rect x="58" y="96" width="84" height="14" rx="7" fill="#FDA4AF" opacity="0.92"/>
+        <rect x="58" y="124" width="56" height="12" rx="6" fill="#FDA4AF" opacity="0.55"/>
+
+        <!-- Iconic VN 4-Point Story Sparkle / Feather Quill Nib -->
+        <path d="M 164,104 L 172,122 L 190,130 L 172,138 L 164,156 L 156,138 L 138,130 L 156,122 Z"
+              fill="#FFFFFF"/>
+      </g>
+    
+    </g>
+
+    <!-- ===================== DIAGONAL ENERGY SLASH SEAM ===================== -->
+    <!-- Dark Machined Chamfer Groove -->
+    <line x1="-16" y1="528" x2="528" y2="-16" stroke="#030509" stroke-width="24"/>
+    <!-- Outer Ambient Glow Line -->
+    <line x1="-16" y1="528" x2="528" y2="-16" stroke="#FDA4AF" stroke-width="11" opacity="0.45"/>
+    <!-- Razor Sharp Luminous Core Slash -->
+    <line x1="-16" y1="528" x2="528" y2="-16" stroke="url(#slashGlow)" stroke-width="5"/>
+  </g>
+
+  <!-- Outer Metallic Squircle Frame -->
+  <rect x="11" y="11" width="490" height="490" rx="109" fill="none" stroke="url(#frameGrad)" stroke-width="6"/>
+  
+  <!-- Sleek Geometric Corner Version Mark -->
+  <g transform="translate(390, 390)">
+    <rect x="0" y="0" width="90" height="90" rx="24" fill="#060A12" fill-opacity="0.92" stroke="#FDA4AF" stroke-width="4"/>
+    <text x="45" y="64" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="900" font-size="56" fill="#FDA4AF">8</text>
+  </g>
+</svg>

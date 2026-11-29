@@ -45,68 +45,68 @@ enum class EngineModuleId(
     RPGMAKER(
         id = "rpgmaker",
         dirName = "rpgmaker",
-        targetVersion = "rpgmaker-rf01.5",
+        targetVersion = "rpgmaker-v1.0.0",
         displayName = "RPG Maker Runtime Module",
-        engineDetail = "MV / MZ NW.js + Node.js Shim · Classic Profiles",
-        archiveFile = "rpgmaker-rf01.5.tar.gz",
+        engineDetail = "MV / MZ · XP / VX / VX Ace · 2000 / 2003",
+        archiveFile = "rpgmaker-v1.0.0.tar.gz",
         approxSizeLabel = "9 KB",
         sentinelFile = "runtime/rpgforge_shim.js",
         expectedSha256 = "1683c68fc519e7a89ad7d39b86e902a69abb7c0f8aa56004c88c345b2d9266fd",
         deliveryType = ModuleDeliveryType.ARCHIVE_TAR_GZ,
-        releaseTag = "v4.0.0"
+        releaseTag = "v1.0.0"
     ),
     RENPY_8(
         id = "renpy8",
         dirName = "renpy8",
-        targetVersion = "renpy8-rf01.1",
+        targetVersion = "renpy8-v1.0.0",
         displayName = "Ren'Py 8 Engine Module",
-        engineDetail = "Ren'Py 8.5.3 · Python 3.12 · Native SDL2",
-        archiveFile = "renpy8-rf01.1.tar.gz",
-        approxSizeLabel = "8.8 MB",
+        engineDetail = "Ren'Py 8.5 · Python 3.12 · Native SDL2",
+        archiveFile = "renpy8-v1.0.0.tar.gz",
+        approxSizeLabel = "8.4 MB",
         sentinelFile = "main.py",
         expectedSha256 = "9fb45bccad8818ba59d77b8f73e38239045b66e855e8a9b130e248dc82adb378",
         deliveryType = ModuleDeliveryType.ARCHIVE_TAR_GZ,
-        releaseTag = "v4.0.0"
+        releaseTag = "v1.0.0"
     ),
     RENPY_7(
         id = "renpy7",
         dirName = "renpy7",
-        targetVersion = "renpy7-rf0.1.1",
+        targetVersion = "renpy7-v1.0.0",
         displayName = "Ren'Py 7 Engine Module",
-        engineDetail = "Ren'Py 7.7.1 · Python 2.7 · Legacy VN Core",
-        archiveFile = "renpy7-rf0.1.1.tar.gz",
-        approxSizeLabel = "5.3 MB",
+        engineDetail = "Ren'Py 7.7 · Python 2.7 · Legacy VN Core",
+        archiveFile = "renpy7-v1.0.0.tar.gz",
+        approxSizeLabel = "5.1 MB",
         sentinelFile = "main.py",
         expectedSha256 = "26e1d9ec45138c149f0606df82ebfcf08d3781e6fbbb990d30d10be5606c0218",
         deliveryType = ModuleDeliveryType.ARCHIVE_TAR_GZ,
-        releaseTag = "v4.0.0"
+        releaseTag = "v1.0.0"
     ),
     GODOT_4(
         id = "godot4",
         dirName = "godot4",
-        targetVersion = "godot4-rf01.0",
+        targetVersion = "godot4-v1.0.0",
         displayName = "Godot 4 Engine Module",
         engineDetail = "Godot 4.5.2 · Vulkan + OpenGL ES 3 · PCK & EXE",
-        archiveFile = "RPGForge-Godot4-rf01.0.apk",
+        archiveFile = "RPGForge-Godot4-v1.0.0.apk",
         approxSizeLabel = "49.3 MB",
         sentinelFile = "",
-        expectedSha256 = "551bfbd6814b783474db6c1029549ec2fda61b22da293ebef8dd69c3d3d38ab8",
+        expectedSha256 = "9d15037292128f00c1feee35999e460891d2e9b741805adc789dcdea969db8a5",
         deliveryType = ModuleDeliveryType.NATIVE_APK,
-        releaseTag = "v4.0.0",
+        releaseTag = "v1.0.0",
         companionPackageName = GodotRuntimeBridge.GODOT4_PACKAGE
     ),
     GODOT_3(
         id = "godot3",
         dirName = "godot3",
-        targetVersion = "godot3-rf01.0",
+        targetVersion = "godot3-v1.0.0",
         displayName = "Godot 3 Engine Module",
         engineDetail = "Godot 3.6.3 · GLES3 + GLES2 · Legacy PCK & EXE",
-        archiveFile = "RPGForge-Godot3-rf01.0.apk",
-        approxSizeLabel = "24.7 MB",
+        archiveFile = "RPGForge-Godot3-v1.0.0.apk",
+        approxSizeLabel = "24.8 MB",
         sentinelFile = "",
-        expectedSha256 = "0a46cdccf7b6362e993ad78de938ced70877170545f21ee9e93591c300f41f7c",
+        expectedSha256 = "b0d7c3f03f676bb8b5092ecbf9d1f680e182de4819061e767631d12d57c18fe5",
         deliveryType = ModuleDeliveryType.NATIVE_APK,
-        releaseTag = "v4.0.0",
+        releaseTag = "v1.0.0",
         companionPackageName = GodotRuntimeBridge.GODOT3_PACKAGE
     );
 
@@ -318,7 +318,7 @@ object ModuleManager {
                 instanceFollowRedirects = false
                 connectTimeout = 20_000
                 readTimeout = 60_000
-                setRequestProperty("User-Agent", "RPGForge/4.0.0 (Android)")
+                setRequestProperty("User-Agent", "RPGForge/1.0.0 (Android)")
             }
             val code = conn.responseCode
             if (code in 301..308) {

@@ -18,17 +18,17 @@ class ModuleVersionSpecTest {
 
     @Test
     fun moduleExactVersionNamesMatchSpec() {
-        assertEquals("rpgmaker-rf01.5", EngineModuleId.RPGMAKER.targetVersion)
-        assertEquals("renpy8-rf01.1", EngineModuleId.RENPY_8.targetVersion)
-        assertEquals("renpy7-rf0.1.1", EngineModuleId.RENPY_7.targetVersion)
-        assertEquals("godot4-rf01.0", EngineModuleId.GODOT_4.targetVersion)
-        assertEquals("godot3-rf01.0", EngineModuleId.GODOT_3.targetVersion)
+        assertEquals("rpgmaker-v1.0.0", EngineModuleId.RPGMAKER.targetVersion)
+        assertEquals("renpy8-v1.0.0", EngineModuleId.RENPY_8.targetVersion)
+        assertEquals("renpy7-v1.0.0", EngineModuleId.RENPY_7.targetVersion)
+        assertEquals("godot4-v1.0.0", EngineModuleId.GODOT_4.targetVersion)
+        assertEquals("godot3-v1.0.0", EngineModuleId.GODOT_3.targetVersion)
 
-        assertEquals("rpgmaker-rf01.5.tar.gz", EngineModuleId.RPGMAKER.archiveFile)
-        assertEquals("renpy8-rf01.1.tar.gz", EngineModuleId.RENPY_8.archiveFile)
-        assertEquals("renpy7-rf0.1.1.tar.gz", EngineModuleId.RENPY_7.archiveFile)
-        assertEquals("RPGForge-Godot4-rf01.0.apk", EngineModuleId.GODOT_4.archiveFile)
-        assertEquals("RPGForge-Godot3-rf01.0.apk", EngineModuleId.GODOT_3.archiveFile)
+        assertEquals("rpgmaker-v1.0.0.tar.gz", EngineModuleId.RPGMAKER.archiveFile)
+        assertEquals("renpy8-v1.0.0.tar.gz", EngineModuleId.RENPY_8.archiveFile)
+        assertEquals("renpy7-v1.0.0.tar.gz", EngineModuleId.RENPY_7.archiveFile)
+        assertEquals("RPGForge-Godot4-v1.0.0.apk", EngineModuleId.GODOT_4.archiveFile)
+        assertEquals("RPGForge-Godot3-v1.0.0.apk", EngineModuleId.GODOT_3.archiveFile)
     }
 
     @Test
@@ -47,9 +47,9 @@ class ModuleVersionSpecTest {
     }
 
     @Test
-    fun downloadUrlsAndChecksumsAreValidForV4() {
+    fun downloadUrlsAndChecksumsAreValidForV1() {
         EngineModuleId.entries.forEach { mod ->
-            assertTrue(mod.primaryDownloadUrl.startsWith("https://github.com/zhufyer/RPGForge/releases/download/v4.0.0/"))
+            assertTrue(mod.primaryDownloadUrl.startsWith("https://github.com/zhufyer/RPGForge/releases/download/v1.0.0/"))
             assertEquals(64, mod.expectedSha256.length)
             if (mod.deliveryType == ModuleDeliveryType.ARCHIVE_TAR_GZ) {
                 assertTrue(mod.primaryDownloadUrl.endsWith(".tar.gz"))

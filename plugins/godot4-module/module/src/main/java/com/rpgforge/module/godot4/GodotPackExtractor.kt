@@ -1,106 +1,182 @@
 package com.rpgforge.module.godot4
 
-import android.content.Context
 import java.io.File
-import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Resolves a Godot game's playable `.pck` file or `project.godot` directory.
- * If the PC game is a single self-contained `.exe` with an appended `GDPC` pack at the tail,
- * extracts the clean `.pck` payload once into app cache so `--main-pack` loads it cleanly on Android.
+ * Resolves and validates a Godot 4 `.pck`, self-contained `.exe` (tail `GDPC` footer — passed
+ * directly to Godot 4's native `PackedSourcePCK::try_open_pack` so `file_base` offsets remain
+ * 100% intact with zero copying), or unpacked `project.godot` directory.
  */
 object GodotPackExtractor {
     private val MAGIC = byteArrayOf('G'.code.toByte(), 'D'.code.toByte(), 'P'.code.toByte(), 'C'.code.toByte())
 
+    data class PackMeta(
+        val formatVersion: Int,
+        val major: Int,
+        val minor: Int,
+        val patch: Int,
+        val encryptedDirectory: Boolean,
+        val isEmbeddedInExe: Boolean
+    )
+
     sealed interface LaunchTarget {
-        data class MainPack(val pckPath: String) : LaunchTarget
+        data class MainPack(val pckPath: String, val meta: PackMeta?) : LaunchTarget
         data class ProjectDir(val dirPath: String) : LaunchTarget
-        data class Error(val reason: String) : LaunchTarget
+        data class Error(val title: String, val reason: String) : LaunchTarget
     }
 
-    fun resolveTarget(context: Context, gameDirPath: String, entryFilePath: String): LaunchTarget {
+    fun resolveTarget(gameDirPath: String, entryFilePath: String): LaunchTarget {
         val entry = File(entryFilePath)
         val dir = File(gameDirPath)
 
         // 1. Direct .pck file
         if (entry.isFile && entry.name.endsWith(".pck", ignoreCase = true)) {
-            return LaunchTarget.MainPack(entry.absolutePath)
+            return validatePackFile(entry)
         }
 
-        // 2. Sibling .pck inside game folder
+        // 2. Sibling .pck inside game folder (prefer matching basename of entryFile if any)
         if (dir.isDirectory) {
-            dir.listFiles()?.firstOrNull { it.isFile && it.name.endsWith(".pck", ignoreCase = true) }?.let { pck ->
-                return LaunchTarget.MainPack(pck.absolutePath)
+            val children = dir.listFiles().orEmpty()
+            val pcks = children.filter { it.isFile && it.name.endsWith(".pck", ignoreCase = true) }
+            if (pcks.isNotEmpty()) {
+                val base = entry.nameWithoutExtension
+                val best = pcks.firstOrNull { it.nameWithoutExtension.equals(base, ignoreCase = true) }
+                    ?: pcks.maxByOrNull { it.length() }!!
+                return validatePackFile(best)
             }
         }
 
         // 3. Direct project.godot folder
         if (entry.isFile && entry.name.equals("project.godot", ignoreCase = true)) {
-            return LaunchTarget.ProjectDir(entry.parentFile?.absolutePath ?: dir.absolutePath)
+            val projDir = entry.parentFile ?: dir
+            return LaunchTarget.ProjectDir(projDir.absolutePath)
         }
         if (dir.isDirectory && File(dir, "project.godot").isFile) {
             return LaunchTarget.ProjectDir(dir.absolutePath)
         }
 
-        // 4. Embedded GDPC pack inside Windows .exe / Linux .x86_64 executable
-        val exeFile = when {
-            entry.isFile -> entry
-            dir.isDirectory -> dir.listFiles()?.firstOrNull {
-                it.isFile && (it.name.endsWith(".exe", ignoreCase = true) || it.name.endsWith(".x86_64", ignoreCase = true))
+        // 4. Self-contained executable (.exe / .x86_64) with embedded GDPC footer
+        val exeCandidates = buildList {
+            if (entry.isFile && (entry.name.endsWith(".exe", ignoreCase = true) || entry.name.endsWith(".x86_64", ignoreCase = true))) {
+                add(entry)
             }
-            else -> null
-        } ?: return LaunchTarget.Error("No Godot .pck, project.godot, or embedded PCK executable found in $gameDirPath")
+            if (dir.isDirectory) {
+                dir.listFiles().orEmpty()
+                    .filter { it.isFile && (it.name.endsWith(".exe", ignoreCase = true) || it.name.endsWith(".x86_64", ignoreCase = true)) }
+                    .sortedByDescending { it.length() }
+                    .forEach { if (it !in this) add(it) }
+            }
+        }
+        for (exe in exeCandidates) {
+            val meta = inspectPackFile(exe)
+            if (meta != null) {
+                return validatePackMeta(exe, meta)
+            }
+        }
 
-        val extracted = extractEmbeddedPck(context, exeFile)
-            ?: return LaunchTarget.Error("Executable ${exeFile.name} does not contain a valid GDPC pack.")
-        return LaunchTarget.MainPack(extracted.absolutePath)
+        // 5. Fallback: search 1 subfolder deep for .pck or project.godot
+        if (dir.isDirectory) {
+            dir.listFiles().orEmpty().filter { it.isDirectory }.forEach { sub ->
+                sub.listFiles().orEmpty().firstOrNull { it.isFile && it.name.endsWith(".pck", ignoreCase = true) }?.let { pck ->
+                    return validatePackFile(pck)
+                }
+                if (File(sub, "project.godot").isFile) {
+                    return LaunchTarget.ProjectDir(sub.absolutePath)
+                }
+            }
+        }
+
+        return LaunchTarget.Error(
+            title = "Godot Pack Not Found",
+            reason = "No readable .pck, project.godot, or self-contained Godot executable found.\nDir: $gameDirPath\nEntry: $entryFilePath"
+        )
     }
 
-    private fun extractEmbeddedPck(context: Context, exeFile: File): File? {
-        if (!exeFile.isFile || exeFile.length() < 32L) return null
+    private fun validatePackFile(file: File): LaunchTarget {
+        if (!file.exists() || !file.canRead()) {
+            return LaunchTarget.Error(
+                title = "Cannot Read Pack File",
+                reason = "Storage access denied or file missing:\n${file.absolutePath}"
+            )
+        }
+        val meta = inspectPackFile(file)
+            ?: return LaunchTarget.Error(
+                title = "Invalid Godot Pack",
+                reason = "File does not contain a valid GDPC header:\n${file.name}"
+            )
+        return validatePackMeta(file, meta)
+    }
+
+    private fun validatePackMeta(file: File, meta: PackMeta): LaunchTarget {
+        if (meta.encryptedDirectory) {
+            return LaunchTarget.Error(
+                title = "Encrypted Godot PCK",
+                reason = "${file.name} uses AES-256 encrypted directory headers (Godot ${meta.major}.${meta.minor}.${meta.patch}). Encrypted commercial packs require the original developer's encryption key."
+            )
+        }
+        if (meta.major == 3 || meta.formatVersion == 1) {
+            return LaunchTarget.Error(
+                title = "Godot 3 Game Detected",
+                reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch} (pack v${meta.formatVersion}). Please run it with the RPGForge Godot 3 module."
+            )
+        }
+        if (meta.major > 4 || (meta.major == 4 && meta.minor > 5)) {
+            return LaunchTarget.Error(
+                title = "Newer Godot Version Required",
+                reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch}, which is newer than the Godot 4.5.2 runtime in this module."
+            )
+        }
+        return LaunchTarget.MainPack(file.absolutePath, meta)
+    }
+
+    fun inspectPackFile(file: File): PackMeta? {
+        if (!file.isFile || !file.canRead() || file.length() < 28L) return null
         return runCatching {
-            RandomAccessFile(exeFile, "r").use { raf ->
+            RandomAccessFile(file, "r").use { raf ->
                 val len = raf.length()
-                val footer = ByteArray(12)
-                raf.seek(len - 12L)
-                raf.readFully(footer)
-                if (!hasMagic(footer, 8)) return@use null
-
-                val pckSize = ByteBuffer.wrap(footer, 0, 8).order(ByteOrder.LITTLE_ENDIAN).long
-                if (pckSize <= 20L || pckSize > len - 12L) return@use null
-
-                val pckStart = len - 12L - pckSize
-                val head = ByteArray(4)
-                raf.seek(pckStart)
+                val head = ByteArray(24)
+                raf.seek(0L)
                 raf.readFully(head)
-                if (!hasMagic(head, 0)) return@use null
+                if (hasMagic(head, 0)) {
+                    return@use parseMeta(head, embedded = false)
+                }
 
-                val cacheDir = File(context.cacheDir, "rf_godot_packs").apply { mkdirs() }
-                val key = "${exeFile.name.hashCode().toUInt().toString(16)}_${exeFile.length()}_${exeFile.lastModified()}"
-                val outPck = File(cacheDir, "$key.pck")
-                if (outPck.isFile && outPck.length() == pckSize) return@use outPck
-
-                val tmp = File(cacheDir, "$key.pck.tmp")
-                raf.seek(pckStart)
-                FileOutputStream(tmp).use { fos ->
-                    val buf = ByteArray(64 * 1024)
-                    var remaining = pckSize
-                    while (remaining > 0L) {
-                        val toRead = minOf(buf.size.toLong(), remaining).toInt()
-                        val n = raf.read(buf, 0, toRead)
-                        if (n <= 0) break
-                        fos.write(buf, 0, n)
-                        remaining -= n
+                // Check tail GDPC footer (self-contained PC executable)
+                if (len >= 40L) {
+                    val footer = ByteArray(12)
+                    raf.seek(len - 12L)
+                    raf.readFully(footer)
+                    if (hasMagic(footer, 8)) {
+                        val pckSize = ByteBuffer.wrap(footer, 0, 8).order(ByteOrder.LITTLE_ENDIAN).long
+                        if (pckSize in 24L..(len - 12L)) {
+                            val start = len - 12L - pckSize
+                            raf.seek(start)
+                            raf.readFully(head)
+                            if (hasMagic(head, 0)) {
+                                return@use parseMeta(head, embedded = true)
+                            }
+                        }
                     }
                 }
-                if (outPck.exists()) outPck.delete()
-                tmp.renameTo(outPck)
-                outPck
+                null
             }
         }.getOrNull()
+    }
+
+    private fun parseMeta(head: ByteArray, embedded: Boolean): PackMeta? {
+        val bb = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN)
+        bb.position(4)
+        val fmt = bb.int
+        val major = bb.int
+        val minor = bb.int
+        val patch = bb.int
+        val flags = bb.int
+        if (fmt !in 0..5 || major !in 2..6) return null
+        val encrypted = fmt >= 2 && (flags and 1) != 0
+        return PackMeta(fmt, major, minor, patch, encrypted, embedded)
     }
 
     private fun hasMagic(buf: ByteArray, offset: Int): Boolean =

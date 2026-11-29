@@ -11,8 +11,8 @@ android {
         applicationId = "com.rpgforge.module.godot3"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "godot3-rf01.0"
+        versionCode = 100
+        versionName = "1.0.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
