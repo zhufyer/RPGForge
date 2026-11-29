@@ -116,16 +116,96 @@
       return origGetContext.call(this, type, attrs);
     };
     pushLog("COMPAT", "Force Canvas 2D renderer active for this game");
+  } else {
+    // Android Mobile GPU (ARM Mali / Adreno / PowerVR) GLSL highp Precision Upgrade:
+    // Fixes vertical black stripes / tilemap seam corruption in RPG Maker MV (PIXI.tilemap /
+    // ShaderTilemap) and MZ (Tilemap.Renderer) caused by fp16 mediump float losing precision
+    // on 2048x2048 tilemap atlases (where fp16 step size becomes >= 2px above 1024).
+    function upgradeGlslToHighp(src) {
+      if (typeof src !== "string" || !src) return src;
+      let out = src;
+      out = out.replace(/\bprecision\s+(mediump|lowp)\s+float\s*;/g, "precision highp float;");
+      out = out.replace(/\bprecision\s+(mediump|lowp)\s+int\s*;/g, "precision highp int;");
+      out = out.replace(/\b(varying|uniform|attribute|in|out)\s+(mediump|lowp)\s+(float|vec[234]|mat[234])\b/g, "$1 highp $3");
+      return out;
+    }
+
+    function hookWebGLShaderPrecision(proto) {
+      if (!proto || !proto.shaderSource || proto.__rpgforgeHighpHooked) return;
+      proto.__rpgforgeHighpHooked = true;
+      const origShaderSource = proto.shaderSource;
+      proto.shaderSource = function (shader, source) {
+        try {
+          if (typeof source === "string") {
+            let canHighp = true;
+            if (typeof this.getShaderPrecisionFormat === "function") {
+              const fmt = this.getShaderPrecisionFormat(this.FRAGMENT_SHADER, this.HIGH_FLOAT);
+              canHighp = !!(fmt && fmt.precision > 0);
+            }
+            if (canHighp) {
+              source = upgradeGlslToHighp(source);
+            }
+          }
+        } catch (_) {}
+        return origShaderSource.call(this, shader, source);
+      };
+    }
+
+    try {
+      if (typeof WebGLRenderingContext !== "undefined") {
+        hookWebGLShaderPrecision(WebGLRenderingContext.prototype);
+      }
+      if (typeof WebGL2RenderingContext !== "undefined") {
+        hookWebGLShaderPrecision(WebGL2RenderingContext.prototype);
+      }
+      pushLog("WEBGL", "Mobile GPU highp shader precision guard active (fixes tilemap vertical lines)");
+    } catch (_) {}
   }
 
   // Install PIXI, SceneManager Error Guard, Graphics.printError stack trace & WebGL context recovery
   function patchEngineHooks() {
-    // A. PIXI mobile GPU texture safety clamp (prevents Mali/Adreno shader overflow)
+    // A. PIXI mobile GPU precision, rounding, mipmap & texture safety clamps
     if (window.PIXI && !window.__RPGFORGE_PIXI_PATCHED__) {
       window.__RPGFORGE_PIXI_PATCHED__ = true;
       try {
-        if (PIXI.settings && typeof PIXI.settings.SPRITE_MAX_TEXTURES === "number") {
-          PIXI.settings.SPRITE_MAX_TEXTURES = Math.min(PIXI.settings.SPRITE_MAX_TEXTURES, 8);
+        if (PIXI.settings) {
+          if (typeof PIXI.settings.SPRITE_MAX_TEXTURES === "number") {
+            PIXI.settings.SPRITE_MAX_TEXTURES = Math.min(PIXI.settings.SPRITE_MAX_TEXTURES, 8);
+          }
+          if ("PRECISION_VERTEX" in PIXI.settings) PIXI.settings.PRECISION_VERTEX = "highp";
+          if ("PRECISION_FRAGMENT" in PIXI.settings) PIXI.settings.PRECISION_FRAGMENT = "highp";
+          if ("ROUND_PIXELS" in PIXI.settings) PIXI.settings.ROUND_PIXELS = true;
+          if ("MIPMAP_TEXTURES" in PIXI.settings) {
+            PIXI.settings.MIPMAP_TEXTURES = (PIXI.MIPMAP_MODES && typeof PIXI.MIPMAP_MODES.OFF === "number")
+              ? PIXI.MIPMAP_MODES.OFF
+              : 0;
+          }
+        }
+        if (PIXI.PRECISION && PIXI.PRECISION.HIGH) {
+          PIXI.PRECISION.DEFAULT = PIXI.PRECISION.HIGH;
+        }
+      } catch (_) {}
+    }
+
+    // A2. PIXI.tilemap (RPG Maker MV ShaderTilemap) precision & texture-unit safety clamp
+    if (window.PIXI && PIXI.tilemap && !window.__RPGFORGE_TILEMAP_PATCHED__) {
+      window.__RPGFORGE_TILEMAP_PATCHED__ = true;
+      try {
+        if (PIXI.tilemap.Constant) {
+          PIXI.tilemap.Constant.use32bitIndex = true;
+          if (typeof PIXI.tilemap.Constant.maxTextures === "number") {
+            PIXI.tilemap.Constant.maxTextures = Math.min(PIXI.tilemap.Constant.maxTextures, 4);
+          }
+        }
+        // Upgrade any pre-built pixi-tilemap shader string constants
+        if (PIXI.tilemap.shaderGenerator && typeof PIXI.tilemap.shaderGenerator.fillSamplers === "function") {
+          const origFill = PIXI.tilemap.shaderGenerator.fillSamplers;
+          PIXI.tilemap.shaderGenerator.fillSamplers = function (shader, maxTextures) {
+            const rv = origFill.call(this, shader, maxTextures);
+            return typeof rv === "string"
+              ? rv.replace(/\bprecision\s+(mediump|lowp)\s+float\s*;/g, "precision highp float;")
+              : rv;
+          };
         }
       } catch (_) {}
     }
