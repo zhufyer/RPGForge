@@ -341,6 +341,38 @@ class ModuleVersionSpecTest {
         assertEquals(patched, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchAstPySource(patched))
     }
 
+    @Test
+    fun pgrenderWebpFallbackPatcherWorksOnRealRenpy8SourceAndIsIdempotent() {
+        val archive = File("/home/user/rf-modules/renpy8-v1.0.0.tar.gz")
+        if (!archive.isFile) return
+        var pgrSrc: String? = null
+        org.kamranzafar.jtar.TarInputStream(
+            java.util.zip.GZIPInputStream(java.io.BufferedInputStream(java.io.FileInputStream(archive)))
+        ).use { tis ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val entry = tis.nextEntry ?: break
+                val name = entry.name?.trimStart('/') ?: continue
+                if (name == "renpy/display/pgrender.py") {
+                    val out = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val n = tis.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                    }
+                    pgrSrc = out.toString("UTF-8")
+                    break
+                }
+            }
+        }
+        assertNotNull("pgrender.py missing in renpy8 tarball", pgrSrc)
+        val patched = com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchPgRenderPySource(pgrSrc!!)
+        assertTrue("pgrender.py was not patched", patched != pgrSrc)
+        assertTrue(patched.contains("_rpgforge_unwrap_webp_surface"))
+        assertTrue(patched.contains("decodeImageFileToPng"))
+        assertEquals(patched, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchPgRenderPySource(patched))
+    }
+
     private fun buildSyntheticPck(formatVersion: Int, major: Int, minor: Int, patch: Int): ByteArray {
         val buf = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
         buf.put('G'.code.toByte()).put('D'.code.toByte()).put('P'.code.toByte()).put('C'.code.toByte())

@@ -264,6 +264,24 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         }.onFailure {
             Log.w("RPGForgeRenPy", "Failed to patch renpy/ast.py: ${it.message}")
         }
+
+        // Patch renpy/display/pgrender.py: add pure-Python WebP RIFF/ANMF/VP8X demuxer +
+        // Android ImageDecoder/BitmapFactory fallback so animated/extended WebP & AVIF never fail to load.
+        runCatching {
+            val pgr = File(privateDir, "renpy/display/pgrender.py")
+            if (pgr.isFile) {
+                val orig = pgr.readText()
+                val patched = patchPgRenderPySource(orig)
+                if (patched != orig) {
+                    pgr.writeText(patched)
+                    File(privateDir, "renpy/display/pgrender.pyc").delete()
+                    File(privateDir, "renpy/display/pgrender.pyo").delete()
+                    File(privateDir, "renpy/display/__pycache__").deleteRecursively()
+                }
+            }
+        }.onFailure {
+            Log.w("RPGForgeRenPy", "Failed to patch renpy/display/pgrender.py: ${it.message}")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1716,6 +1734,263 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
 
             if (src.contains(oldWith)) {
                 src = src.replace(oldWith, newWith)
+            }
+
+            return src
+        }
+
+        /**
+         * Native Android image decode fallback called from renpy/display/pgrender.py via pyjnius
+         * when SDL2_image fails to decode extended/animated WebP, AVIF, or HEIF images.
+         */
+        @JvmStatic
+        @Suppress("unused")
+        fun decodeImageFileToPng(srcPath: String, dstPath: String): Boolean = runCatching {
+            val srcFile = File(srcPath)
+            if (!srcFile.isFile) return false
+
+            var bmp: android.graphics.Bitmap? = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                bmp = runCatching {
+                    val source = android.graphics.ImageDecoder.createSource(srcFile)
+                    android.graphics.ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                        decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                }.getOrNull()
+            }
+            if (bmp == null) {
+                val opts = android.graphics.BitmapFactory.Options().apply {
+                    inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                    inScaled = false
+                }
+                bmp = android.graphics.BitmapFactory.decodeFile(srcPath, opts)
+            }
+            val finalBmp = bmp ?: return false
+            try {
+                File(dstPath).outputStream().buffered().use { out ->
+                    finalBmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                }
+            } finally {
+                finalBmp.recycle()
+            }
+        }.onFailure {
+            Log.w("RPGForgeRenPy", "decodeImageFileToPng failed for $srcPath: ${it.message}")
+        }.getOrDefault(false)
+
+        internal fun patchPgRenderPySource(input: String): String {
+            if (input.contains("# RPGFORGE_WEBP_FALLBACK_PATCH")) return input
+            var src = input
+
+            val helperCode =
+                "# RPGFORGE_WEBP_FALLBACK_PATCH\n" +
+                "_rpgforge_img_seq = 0\n" +
+                "_rpgforge_img_lock = threading.Lock()\n" +
+                "\n" +
+                "\n" +
+                "def _rpgforge_build_webp(chunks):\n" +
+                "    import struct\n" +
+                "    body = bytearray(b\"WEBP\")\n" +
+                "    for fourcc, payload in chunks:\n" +
+                "        body.extend(fourcc)\n" +
+                "        body.extend(struct.pack(\"<I\", len(payload)))\n" +
+                "        body.extend(payload)\n" +
+                "        if len(payload) & 1:\n" +
+                "            body.append(0)\n" +
+                "    return b\"RIFF\" + struct.pack(\"<I\", len(body)) + bytes(body)\n" +
+                "\n" +
+                "\n" +
+                "def _rpgforge_parse_riff_chunks(buf, start):\n" +
+                "    import struct\n" +
+                "    chunks = []\n" +
+                "    pos = start\n" +
+                "    n = len(buf)\n" +
+                "    while pos + 8 <= n:\n" +
+                "        fourcc = buf[pos:pos + 4]\n" +
+                "        csize = struct.unpack(\"<I\", buf[pos + 4:pos + 8])[0]\n" +
+                "        pos += 8\n" +
+                "        payload = buf[pos:pos + csize]\n" +
+                "        chunks.append((fourcc, payload))\n" +
+                "        pos += csize + (csize & 1)\n" +
+                "    return chunks\n" +
+                "\n" +
+                "\n" +
+                "def _rpgforge_unwrap_webp_surface(raw):\n" +
+                "    import io\n" +
+                "    import struct\n" +
+                "    if len(raw) < 12 or raw[:4] != b\"RIFF\" or raw[8:12] != b\"WEBP\":\n" +
+                "        return None\n" +
+                "    chunks = _rpgforge_parse_riff_chunks(raw, 12)\n" +
+                "    cw, ch = 0, 0\n" +
+                "    anmf_payload = None\n" +
+                "    for fourcc, payload in chunks:\n" +
+                "        if fourcc == b\"VP8X\" and len(payload) >= 10:\n" +
+                "            cw = struct.unpack(\"<I\", payload[4:7] + b\"\\x00\")[0] + 1\n" +
+                "            ch = struct.unpack(\"<I\", payload[7:10] + b\"\\x00\")[0] + 1\n" +
+                "        elif fourcc == b\"ANMF\" and anmf_payload is None and len(payload) > 16:\n" +
+                "            anmf_payload = payload\n" +
+                "\n" +
+                "    if anmf_payload is not None:\n" +
+                "        fx = struct.unpack(\"<I\", anmf_payload[0:3] + b\"\\x00\")[0] * 2\n" +
+                "        fy = struct.unpack(\"<I\", anmf_payload[3:6] + b\"\\x00\")[0] * 2\n" +
+                "        fw = struct.unpack(\"<I\", anmf_payload[6:9] + b\"\\x00\")[0] + 1\n" +
+                "        fh = struct.unpack(\"<I\", anmf_payload[9:12] + b\"\\x00\")[0] + 1\n" +
+                "        sub = _rpgforge_parse_riff_chunks(anmf_payload, 16)\n" +
+                "        img_chunks = [(c, p) for (c, p) in sub if c in (b\"ALPH\", b\"VP8 \", b\"VP8L\")]\n" +
+                "        if img_chunks:\n" +
+                "            has_alph = any(c == b\"ALPH\" for c, _ in img_chunks)\n" +
+                "            out_chunks = []\n" +
+                "            if has_alph:\n" +
+                "                vp8x = b\"\\x10\\x00\\x00\\x00\" + struct.pack(\"<I\", fw - 1)[:3] + struct.pack(\"<I\", fh - 1)[:3]\n" +
+                "                out_chunks.append((b\"VP8X\", vp8x))\n" +
+                "            out_chunks.extend(img_chunks)\n" +
+                "            clean = _rpgforge_build_webp(out_chunks)\n" +
+                "            frame_surf = pygame.image.load(io.BytesIO(clean), b\"frame.webp\")\n" +
+                "            if cw > 0 and ch > 0 and (fx != 0 or fy != 0 or frame_surf.get_size() != (cw, ch)):\n" +
+                "                canvas = pygame.Surface((cw, ch), pygame.SRCALPHA, 32)\n" +
+                "                canvas.fill((0, 0, 0, 0))\n" +
+                "                canvas.blit(frame_surf, (fx, fy))\n" +
+                "                return canvas\n" +
+                "            return frame_surf\n" +
+                "\n" +
+                "    # Non-animated VP8X with metadata chunks (ICCP/EXIF/XMP) -> strip to clean WebP\n" +
+                "    img_chunks = [(c, p) for (c, p) in chunks if c in (b\"ALPH\", b\"VP8 \", b\"VP8L\")]\n" +
+                "    if img_chunks and len(img_chunks) < len(chunks):\n" +
+                "        has_alph = any(c == b\"ALPH\" for c, _ in img_chunks)\n" +
+                "        out_chunks = []\n" +
+                "        if has_alph and cw > 0 and ch > 0:\n" +
+                "            vp8x = b\"\\x10\\x00\\x00\\x00\" + struct.pack(\"<I\", cw - 1)[:3] + struct.pack(\"<I\", ch - 1)[:3]\n" +
+                "            out_chunks.append((b\"VP8X\", vp8x))\n" +
+                "        out_chunks.extend(img_chunks)\n" +
+                "        clean = _rpgforge_build_webp(out_chunks)\n" +
+                "        return pygame.image.load(io.BytesIO(clean), b\"clean.webp\")\n" +
+                "    return None\n" +
+                "\n" +
+                "\n" +
+                "def _rpgforge_android_decode_surface(raw):\n" +
+                "    global _rpgforge_img_seq\n" +
+                "    import io\n" +
+                "    import os\n" +
+                "    from jnius import autoclass\n" +
+                "    base_dir = os.environ.get(\"ANDROID_PRIVATE\", \"\") or \"/tmp\"\n" +
+                "    tmp_dir = os.path.join(base_dir, \"rf_img_tmp\")\n" +
+                "    if not os.path.isdir(tmp_dir):\n" +
+                "        try:\n" +
+                "            os.makedirs(tmp_dir)\n" +
+                "        except Exception:\n" +
+                "            pass\n" +
+                "    with _rpgforge_img_lock:\n" +
+                "        _rpgforge_img_seq += 1\n" +
+                "        seq = _rpgforge_img_seq\n" +
+                "    tid = threading.get_ident()\n" +
+                "    in_path = os.path.join(tmp_dir, \"in_{}_{}.bin\".format(tid, seq))\n" +
+                "    out_path = os.path.join(tmp_dir, \"out_{}_{}.png\".format(tid, seq))\n" +
+                "    try:\n" +
+                "        with open(in_path, \"wb\") as wf:\n" +
+                "            wf.write(raw)\n" +
+                "        cls = autoclass(\"com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity\")\n" +
+                "        if cls.decodeImageFileToPng(in_path, out_path) and os.path.isfile(out_path):\n" +
+                "            with open(out_path, \"rb\") as rf:\n" +
+                "                png_bytes = rf.read()\n" +
+                "            if png_bytes:\n" +
+                "                return pygame.image.load(io.BytesIO(png_bytes), b\"fallback.png\")\n" +
+                "    finally:\n" +
+                "        for p in (in_path, out_path):\n" +
+                "            try:\n" +
+                "                if os.path.exists(p):\n" +
+                "                    os.unlink(p)\n" +
+                "            except Exception:\n" +
+                "                pass\n" +
+                "    return None\n" +
+                "\n" +
+                "\n" +
+                "def _rpgforge_fallback_load_image(f, filename, size=None):\n" +
+                "    try:\n" +
+                "        if hasattr(f, \"seek\"):\n" +
+                "            f.seek(0)\n" +
+                "        raw = f.read()\n" +
+                "    except Exception:\n" +
+                "        return None\n" +
+                "    if not raw:\n" +
+                "        return None\n" +
+                "    # Tier 1: fast pure-Python WebP RIFF/VP8X/ANMF demuxer\n" +
+                "    try:\n" +
+                "        s = _rpgforge_unwrap_webp_surface(raw)\n" +
+                "        if s is not None:\n" +
+                "            return s\n" +
+                "    except Exception:\n" +
+                "        pass\n" +
+                "    # Tier 2: Android ImageDecoder / BitmapFactory -> PNG fallback\n" +
+                "    try:\n" +
+                "        s = _rpgforge_android_decode_surface(raw)\n" +
+                "        if s is not None:\n" +
+                "            return s\n" +
+                "    except Exception:\n" +
+                "        pass\n" +
+                "    return None\n" +
+                "\n" +
+                "\n"
+
+            val oldLoad8 =
+                "def load_image(f, filename, size=None):\n" +
+                "    \"\"\"\n" +
+                "    `f`\n" +
+                "        A file-like object that can be used to load the image.\n" +
+                "    `filename`\n" +
+                "        The name of the file that is being loaded. Used for hinting what\n" +
+                "        kind of image it is.\n" +
+                "    `size`\n" +
+                "        If given, the image is scaled to this size. This only works for\n" +
+                "        SVG images.\n" +
+                "    \"\"\"\n" +
+                "\n" +
+                "    _basename, _dot, ext = filename.rpartition(\".\")\n" +
+                "\n" +
+                "    try:\n" +
+                "        if ext.lower() in safe_formats:\n" +
+                "            surf = pygame.image.load(f, renpy.exports.fsencode(filename), size=size)\n" +
+                "        else:\n" +
+                "            # Non-whitelisted formats may not be able to load in a reentrant\n" +
+                "            # fashion.\n" +
+                "            with image_load_lock:\n" +
+                "                surf = pygame.image.load(f, renpy.exports.fsencode(filename), size=size)\n" +
+                "\n" +
+                "    except Exception as e:\n" +
+                "        extra = \"\""
+
+            val newLoad8 =
+                helperCode +
+                "def load_image(f, filename, size=None):\n" +
+                "    \"\"\"\n" +
+                "    `f`\n" +
+                "        A file-like object that can be used to load the image.\n" +
+                "    `filename`\n" +
+                "        The name of the file that is being loaded. Used for hinting what\n" +
+                "        kind of image it is.\n" +
+                "    `size`\n" +
+                "        If given, the image is scaled to this size. This only works for\n" +
+                "        SVG images.\n" +
+                "    \"\"\"\n" +
+                "\n" +
+                "    _basename, _dot, ext = filename.rpartition(\".\")\n" +
+                "\n" +
+                "    try:\n" +
+                "        if ext.lower() in safe_formats:\n" +
+                "            surf = pygame.image.load(f, renpy.exports.fsencode(filename), size=size)\n" +
+                "        else:\n" +
+                "            # Non-whitelisted formats may not be able to load in a reentrant\n" +
+                "            # fashion.\n" +
+                "            with image_load_lock:\n" +
+                "                surf = pygame.image.load(f, renpy.exports.fsencode(filename), size=size)\n" +
+                "\n" +
+                "    except Exception as e:\n" +
+                "        surf = _rpgforge_fallback_load_image(f, filename, size=size)\n" +
+                "        if surf is not None:\n" +
+                "            return copy_surface_unscaled(surf)\n" +
+                "\n" +
+                "        extra = \"\""
+
+            if (src.contains(oldLoad8)) {
+                src = src.replace(oldLoad8, newLoad8)
             }
 
             return src
