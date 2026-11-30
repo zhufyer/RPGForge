@@ -912,6 +912,15 @@ def main():
         except Exception as _re:
             _boot_log("_renpy pre-check note: %s" % (_re,))
 
+        # Pre-cache RPGForge Java activity class on the SDL main thread (APK ClassLoader)
+        # so background Ren'Py image loader threads can invoke native Android image decoding safely.
+        try:
+            from jnius import autoclass as _rf_autoclass
+            sys._rpgforge_activity_cls = _rf_autoclass("com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity")
+            _boot_log("Cached BaseRenpyEngineActivity JNI class for native image fallback")
+        except Exception as _je:
+            _boot_log("JNI class pre-cache note: %s" % (_je,))
+
         _start_rpgforge_bridge()
 
         _boot_log("Importing renpy.bootstrap...")

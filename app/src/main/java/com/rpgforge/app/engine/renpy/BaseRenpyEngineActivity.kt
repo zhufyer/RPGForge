@@ -1778,11 +1778,26 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         }.getOrDefault(false)
 
         internal fun patchPgRenderPySource(input: String): String {
-            if (input.contains("# RPGFORGE_WEBP_FALLBACK_PATCH")) return input
+            if (input.contains("# RPGFORGE_WEBP_FALLBACK_PATCH_V2")) return input
             var src = input
 
+            // Self-heal / upgrade from v109's # RPGFORGE_WEBP_FALLBACK_PATCH cleanly
+            if (src.contains("# RPGFORGE_WEBP_FALLBACK_PATCH")) {
+                val startIdx = src.indexOf("# RPGFORGE_WEBP_FALLBACK_PATCH")
+                val defIdx = src.indexOf("def load_image(", startIdx)
+                if (startIdx >= 0 && defIdx > startIdx) {
+                    src = src.substring(0, startIdx) + src.substring(defIdx)
+                }
+                src = src.replace(
+                    "        surf = _rpgforge_fallback_load_image(f, filename, size=size)\n" +
+                    "        if surf is not None:\n" +
+                    "            return copy_surface_unscaled(surf)\n\n",
+                    ""
+                )
+            }
+
             val helperCode =
-                "# RPGFORGE_WEBP_FALLBACK_PATCH\n" +
+                "# RPGFORGE_WEBP_FALLBACK_PATCH_V2\n" +
                 "_rpgforge_img_seq = 0\n" +
                 "_rpgforge_img_lock = threading.Lock()\n" +
                 "\n" +
@@ -1812,6 +1827,35 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 "        chunks.append((fourcc, payload))\n" +
                 "        pos += csize + (csize & 1)\n" +
                 "    return chunks\n" +
+                "\n" +
+                "\n" +
+                "def _rpgforge_read_raw_bytes(f, filename):\n" +
+                "    import os\n" +
+                "    raw = None\n" +
+                "    try:\n" +
+                "        if f is not None and not getattr(f, \"closed\", False):\n" +
+                "            if hasattr(f, \"seek\"):\n" +
+                "                f.seek(0)\n" +
+                "            raw = f.read()\n" +
+                "    except Exception:\n" +
+                "        raw = None\n" +
+                "    if not raw and filename:\n" +
+                "        for attempt in (0, 1, 2):\n" +
+                "            try:\n" +
+                "                if attempt == 0:\n" +
+                "                    with renpy.loader.load(filename, directory=\"images\") as f2:\n" +
+                "                        raw = f2.read()\n" +
+                "                elif attempt == 1:\n" +
+                "                    with renpy.loader.load(filename) as f2:\n" +
+                "                        raw = f2.read()\n" +
+                "                elif os.path.isfile(filename):\n" +
+                "                    with open(filename, \"rb\") as f2:\n" +
+                "                        raw = f2.read()\n" +
+                "                if raw:\n" +
+                "                    break\n" +
+                "            except Exception:\n" +
+                "                pass\n" +
+                "    return raw\n" +
                 "\n" +
                 "\n" +
                 "def _rpgforge_unwrap_webp_surface(raw):\n" +
@@ -1844,7 +1888,8 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 "                out_chunks.append((b\"VP8X\", vp8x))\n" +
                 "            out_chunks.extend(img_chunks)\n" +
                 "            clean = _rpgforge_build_webp(out_chunks)\n" +
-                "            frame_surf = pygame.image.load(io.BytesIO(clean), b\"frame.webp\")\n" +
+                "            with image_load_lock:\n" +
+                "                frame_surf = pygame.image.load(io.BytesIO(clean), \"WEBP\")\n" +
                 "            if cw > 0 and ch > 0 and (fx != 0 or fy != 0 or frame_surf.get_size() != (cw, ch)):\n" +
                 "                canvas = pygame.Surface((cw, ch), pygame.SRCALPHA, 32)\n" +
                 "                canvas.fill((0, 0, 0, 0))\n" +
@@ -1862,7 +1907,8 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 "            out_chunks.append((b\"VP8X\", vp8x))\n" +
                 "        out_chunks.extend(img_chunks)\n" +
                 "        clean = _rpgforge_build_webp(out_chunks)\n" +
-                "        return pygame.image.load(io.BytesIO(clean), b\"clean.webp\")\n" +
+                "        with image_load_lock:\n" +
+                "            return pygame.image.load(io.BytesIO(clean), \"WEBP\")\n" +
                 "    return None\n" +
                 "\n" +
                 "\n" +
@@ -1870,7 +1916,11 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 "    global _rpgforge_img_seq\n" +
                 "    import io\n" +
                 "    import os\n" +
-                "    from jnius import autoclass\n" +
+                "    cls = getattr(sys, \"_rpgforge_activity_cls\", None)\n" +
+                "    if cls is None:\n" +
+                "        from jnius import autoclass\n" +
+                "        cls = autoclass(\"com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity\")\n" +
+                "        sys._rpgforge_activity_cls = cls\n" +
                 "    base_dir = os.environ.get(\"ANDROID_PRIVATE\", \"\") or \"/tmp\"\n" +
                 "    tmp_dir = os.path.join(base_dir, \"rf_img_tmp\")\n" +
                 "    if not os.path.isdir(tmp_dir):\n" +
@@ -1887,12 +1937,12 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 "    try:\n" +
                 "        with open(in_path, \"wb\") as wf:\n" +
                 "            wf.write(raw)\n" +
-                "        cls = autoclass(\"com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity\")\n" +
                 "        if cls.decodeImageFileToPng(in_path, out_path) and os.path.isfile(out_path):\n" +
                 "            with open(out_path, \"rb\") as rf:\n" +
                 "                png_bytes = rf.read()\n" +
                 "            if png_bytes:\n" +
-                "                return pygame.image.load(io.BytesIO(png_bytes), b\"fallback.png\")\n" +
+                "                with image_load_lock:\n" +
+                "                    return pygame.image.load(io.BytesIO(png_bytes), \"PNG\")\n" +
                 "    finally:\n" +
                 "        for p in (in_path, out_path):\n" +
                 "            try:\n" +
@@ -1904,29 +1954,26 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 "\n" +
                 "\n" +
                 "def _rpgforge_fallback_load_image(f, filename, size=None):\n" +
-                "    try:\n" +
-                "        if hasattr(f, \"seek\"):\n" +
-                "            f.seek(0)\n" +
-                "        raw = f.read()\n" +
-                "    except Exception:\n" +
-                "        return None\n" +
+                "    errs = []\n" +
+                "    raw = _rpgforge_read_raw_bytes(f, filename)\n" +
                 "    if not raw:\n" +
-                "        return None\n" +
+                "        return None, \"no_raw\"\n" +
                 "    # Tier 1: fast pure-Python WebP RIFF/VP8X/ANMF demuxer\n" +
                 "    try:\n" +
                 "        s = _rpgforge_unwrap_webp_surface(raw)\n" +
                 "        if s is not None:\n" +
-                "            return s\n" +
-                "    except Exception:\n" +
-                "        pass\n" +
+                "            return s, \"\"\n" +
+                "    except Exception as e1:\n" +
+                "        errs.append(\"t1:\" + str(e1))\n" +
                 "    # Tier 2: Android ImageDecoder / BitmapFactory -> PNG fallback\n" +
                 "    try:\n" +
                 "        s = _rpgforge_android_decode_surface(raw)\n" +
                 "        if s is not None:\n" +
-                "            return s\n" +
-                "    except Exception:\n" +
-                "        pass\n" +
-                "    return None\n" +
+                "            return s, \"\"\n" +
+                "        errs.append(\"t2:none\")\n" +
+                "    except Exception as e2:\n" +
+                "        errs.append(\"t2:\" + str(e2))\n" +
+                "    return None, \";\".join(errs)\n" +
                 "\n" +
                 "\n"
 
@@ -1983,11 +2030,11 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 "                surf = pygame.image.load(f, renpy.exports.fsencode(filename), size=size)\n" +
                 "\n" +
                 "    except Exception as e:\n" +
-                "        surf = _rpgforge_fallback_load_image(f, filename, size=size)\n" +
+                "        surf, _rf_err = _rpgforge_fallback_load_image(f, filename, size=size)\n" +
                 "        if surf is not None:\n" +
                 "            return copy_surface_unscaled(surf)\n" +
                 "\n" +
-                "        extra = \"\""
+                "        extra = \" [rf_fb: {}]\".format(_rf_err) if _rf_err else \"\""
 
             if (src.contains(oldLoad8)) {
                 src = src.replace(oldLoad8, newLoad8)

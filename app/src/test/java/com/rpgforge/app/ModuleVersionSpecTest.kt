@@ -368,9 +368,22 @@ class ModuleVersionSpecTest {
         assertNotNull("pgrender.py missing in renpy8 tarball", pgrSrc)
         val patched = com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchPgRenderPySource(pgrSrc!!)
         assertTrue("pgrender.py was not patched", patched != pgrSrc)
+        assertTrue(patched.contains("# RPGFORGE_WEBP_FALLBACK_PATCH_V2"))
+        assertTrue(patched.contains("_rpgforge_read_raw_bytes"))
         assertTrue(patched.contains("_rpgforge_unwrap_webp_surface"))
         assertTrue(patched.contains("decodeImageFileToPng"))
         assertEquals(patched, com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchPgRenderPySource(patched))
+
+        // Verify self-healing upgrade from v109's # RPGFORGE_WEBP_FALLBACK_PATCH to V2
+        val simulatedV109 = pgrSrc!!.replace(
+            "def load_image(f, filename, size=None):",
+            "# RPGFORGE_WEBP_FALLBACK_PATCH\n_old = 1\n\ndef load_image(f, filename, size=None):"
+        ).replace(
+            "    except Exception as e:\n        extra = \"\"",
+            "    except Exception as e:\n        surf = _rpgforge_fallback_load_image(f, filename, size=size)\n        if surf is not None:\n            return copy_surface_unscaled(surf)\n\n        extra = \"\""
+        )
+        val upgraded = com.rpgforge.app.engine.renpy.BaseRenpyEngineActivity.patchPgRenderPySource(simulatedV109)
+        assertEquals(patched, upgraded)
     }
 
     private fun buildSyntheticPck(formatVersion: Int, major: Int, minor: Int, patch: Int): ByteArray {
