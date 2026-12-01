@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
@@ -25,12 +24,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
+import com.rpgforge.app.ui.theme.ForgeHexagonShape
 import kotlin.math.roundToInt
 
 /**
- * Transparent floating gamepad-icon button docked at the right corner of the game screen.
- * Vertically draggable along the right edge so it never obstructs in-game HUD elements.
- * Tapping opens the Material 3 menu-to-menu overlay popup (Audio, Cheats, Rotation, Restart, Exit).
+ * Hexagonal obsidian floating menu button matching the RPGForge isometric emblem.
  */
 @Composable
 fun BoxScope.FloatingGamepadButton(
@@ -43,13 +42,13 @@ fun BoxScope.FloatingGamepadButton(
             .align(Alignment.TopEnd)
             .padding(top = 18.dp, end = 12.dp)
             .offset { IntOffset(0, offsetY.roundToInt()) }
-            .size(42.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0A0A0E).copy(alpha = 0.42f))
+            .size(44.dp)
+            .clip(ForgeHexagonShape)
+            .background(Color(0xFF09090E).copy(alpha = 0.72f))
             .border(
-                width = 1.dp,
-                color = Color(0xFFD0BCFF).copy(alpha = 0.30f),
-                shape = RoundedCornerShape(14.dp)
+                width = 1.2.dp,
+                brush = ForgeBevelBorderBrush,
+                shape = ForgeHexagonShape
             )
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
@@ -63,8 +62,8 @@ fun BoxScope.FloatingGamepadButton(
         Icon(
             imageVector = Icons.Rounded.SportsEsports,
             contentDescription = "Open Game Menu",
-            tint = Color(0xFFEFEFF4).copy(alpha = 0.80f),
-            modifier = Modifier.size(21.dp)
+            tint = Color.White.copy(alpha = 0.90f),
+            modifier = Modifier.size(20.dp)
         )
     }
 }

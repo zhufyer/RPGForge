@@ -73,7 +73,7 @@ object NativeGameOverlayHelper {
         fallbackEmblemResId: Int? = null
     ): FrameLayout {
         val root = FrameLayout(activity).apply {
-            setBackgroundColor(Color.parseColor("#05070B"))
+            setBackgroundColor(Color.parseColor("#060609"))
             isClickable = true
             isFocusable = true
         }
@@ -100,7 +100,7 @@ object NativeGameOverlayHelper {
         val vignette = View(activity).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#B506080D"), Color.parseColor("#CC070A10"), Color.parseColor("#E6040508"))
+                intArrayOf(Color.parseColor("#C2060609"), Color.parseColor("#D408080D"), Color.parseColor("#EB050508"))
             )
         }
         root.addView(vignette, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -119,7 +119,7 @@ object NativeGameOverlayHelper {
         val engineBadge = HybridHexBadgeView(activity, engineShortTag, Color.parseColor(accentHex))
         iconsRow.addView(engineBadge, LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56)))
 
-        val swapIv = createVectorIcon(activity, "ic_rf_swap", "#B8C4D4", 22)
+        val swapIv = createVectorIcon(activity, "ic_rf_swap", "#FFFFFF", 22)
         iconsRow.addView(swapIv, LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22)).apply {
             marginStart = dp(activity, 16)
             marginEnd = dp(activity, 16)
@@ -128,8 +128,8 @@ object NativeGameOverlayHelper {
         val coverFrame = FrameLayout(activity).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpF(activity, 14f)
-                setColor(Color.parseColor("#141923"))
+                cornerRadius = dpF(activity, 2f)
+                setColor(Color.parseColor("#111118"))
                 setStroke(dp(activity, 1), Color.parseColor("#33FFFFFF"))
             }
             clipToOutline = true
@@ -146,7 +146,7 @@ object NativeGameOverlayHelper {
 
         val startingTv = TextView(activity).apply {
             text = "Game starting..."
-            setTextColor(Color.parseColor("#E6ECF5"))
+            setTextColor(Color.parseColor("#F2F2F8"))
             textSize = 14f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             setPadding(0, dp(activity, 26), 0, dp(activity, 14))
@@ -168,12 +168,12 @@ object NativeGameOverlayHelper {
         }
         val poweredTv = TextView(activity).apply {
             text = "Powered by"
-            setTextColor(Color.parseColor("#8C96A6"))
+            setTextColor(Color.parseColor("#8E8E9C"))
             textSize = 9.5f
         }
         val rfTv = TextView(activity).apply {
             text = "RPGFORGE"
-            setTextColor(Color.parseColor("#F0F4FA"))
+            setTextColor(Color.parseColor("#FFFFFF"))
             textSize = 13.5f
             letterSpacing = 0.14f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -222,16 +222,16 @@ object NativeGameOverlayHelper {
             isClickable = true
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpF(activity, 22f)
-                setColor(Color.parseColor("#F410161E"))
-                setStroke(dp(activity, 1), Color.parseColor("#263342"))
+                cornerRadius = dpF(activity, 2f)
+                setColor(Color.parseColor("#F50A0A0F"))
+                setStroke(dp(activity, 1), Color.parseColor("#2E2E3C"))
             }
             clipToOutline = true
         }
 
         val rail = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#FF141C25"))
+            setBackgroundColor(Color.parseColor("#FF0E0E15"))
             setPadding(dp(activity, 10), dp(activity, 14), dp(activity, 10), dp(activity, 14))
         }
 
@@ -241,13 +241,13 @@ object NativeGameOverlayHelper {
         }
 
         val detailTitle = TextView(activity).apply {
-            setTextColor(Color.parseColor("#F1F5FA"))
+            setTextColor(Color.parseColor("#F6F6FA"))
             textSize = 18f
             typeface = loadGoogleFont(activity, bold = true)
         }
         val detailSub = TextView(activity).apply {
             text = "${callbacks.gameTitle}  ·  ${callbacks.moduleVersion}"
-            setTextColor(Color.parseColor("#8C99A8"))
+            setTextColor(Color.parseColor("#8E8E9C"))
             textSize = 11f
             typeface = loadGoogleFont(activity, bold = false)
         }
@@ -263,7 +263,7 @@ object NativeGameOverlayHelper {
         headerRow.addView(headerTitles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         val closeBtn = FrameLayout(activity).apply {
-            background = roundedBox(activity, "#19222D", "#263342", 8f)
+            background = roundedBox(activity, "#14141C", "#2E2E3C", 8f)
             setOnClickListener { closeDrawer() }
             addView(
                 createVectorIcon(activity, "ic_rf_close", "#9BA7B6", 16),
@@ -294,9 +294,9 @@ object NativeGameOverlayHelper {
             railViews.forEach { (name, row, parts) ->
                 val active = name == tab
                 val (iv, tv) = parts
-                val tint = Color.parseColor(if (active) "#38BDF8" else "#7F8E9F")
+                val tint = Color.parseColor(if (active) "#FFFFFF" else "#8E8E9C")
                 iv.setColorFilter(tint)
-                tv.setTextColor(Color.parseColor(if (active) "#F1F5FA" else "#8C99A8"))
+                tv.setTextColor(Color.parseColor(if (active) "#F6F6FA" else "#8E8E9C"))
                 tv.typeface = loadGoogleFont(activity, bold = active)
                 row.background = if (active) roundedBox(activity, "#233140", "#35495E", 12f) else null
             }
@@ -358,13 +358,13 @@ object NativeGameOverlayHelper {
                 setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10))
                 setOnClickListener { onClick() }
             }
-            val iv = createVectorIcon(activity, iconResName, "#7F8E9F", 18)
+            val iv = createVectorIcon(activity, iconResName, "#8E8E9C", 18)
             row.addView(iv, LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18)).apply {
                 marginEnd = dp(activity, 9)
             })
             val tv = TextView(activity).apply {
                 text = label
-                setTextColor(Color.parseColor("#8C99A8"))
+                setTextColor(Color.parseColor("#8E8E9C"))
                 textSize = 13f
                 typeface = loadGoogleFont(activity, bold = false)
             }
@@ -388,7 +388,7 @@ object NativeGameOverlayHelper {
 
         // Spacer + Divider + Exit
         rail.addView(View(activity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val divider = View(activity).apply { setBackgroundColor(Color.parseColor("#263342")) }
+        val divider = View(activity).apply { setBackgroundColor(Color.parseColor("#2E2E3C")) }
         rail.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 1)).apply {
             setMargins(dp(activity, 8), dp(activity, 6), dp(activity, 8), dp(activity, 8))
         })
@@ -496,10 +496,10 @@ object NativeGameOverlayHelper {
             gravity = Gravity.CENTER
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#2DB6FF"), Color.parseColor("#0E7AE2"))
+                intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#CFCFDA"))
             ).apply {
-                cornerRadius = dpF(activity, 12f)
-                setStroke(dp(activity, 1), Color.parseColor("#8856C9FF"))
+                cornerRadius = dpF(activity, 2f)
+                setStroke(dp(activity, 1), Color.parseColor("#CCFFFFFF"))
             }
             setOnClickListener {
                 hostContainer.removeView(overlay)
@@ -524,19 +524,19 @@ object NativeGameOverlayHelper {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundedBox(activity, "#19222D", "#263342", 14f)
+            background = roundedBox(activity, "#14141C", "#2E2E3C", 14f)
             setPadding(dp(activity, 13), dp(activity, 11), dp(activity, 13), dp(activity, 11))
         }
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         col.addView(TextView(activity).apply {
             text = title
-            setTextColor(Color.parseColor("#F1F5FA"))
+            setTextColor(Color.parseColor("#F6F6FA"))
             textSize = 13.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         })
         col.addView(TextView(activity).apply {
             text = subtitle
-            setTextColor(Color.parseColor("#8C99A8"))
+            setTextColor(Color.parseColor("#8E8E9C"))
             textSize = 11f
         })
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -561,20 +561,20 @@ object NativeGameOverlayHelper {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundedBox(activity, "#19222D", "#263342", 14f)
+            background = roundedBox(activity, "#14141C", "#2E2E3C", 14f)
             setPadding(dp(activity, 13), dp(activity, 11), dp(activity, 13), dp(activity, 11))
             setOnClickListener { onClick() }
         }
         val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         col.addView(TextView(activity).apply {
             text = title
-            setTextColor(Color.parseColor("#F1F5FA"))
+            setTextColor(Color.parseColor("#F6F6FA"))
             textSize = 13.5f
         })
         if (subtitle.isNotBlank()) {
             col.addView(TextView(activity).apply {
                 text = subtitle
-                setTextColor(Color.parseColor("#8C99A8"))
+                setTextColor(Color.parseColor("#8E8E9C"))
                 textSize = 11f
             })
         }
@@ -582,7 +582,7 @@ object NativeGameOverlayHelper {
         if (badge.isNotBlank()) {
             row.addView(TextView(activity).apply {
                 text = badge
-                setTextColor(Color.parseColor("#22B8FF"))
+                setTextColor(Color.parseColor("#FFFFFF"))
                 textSize = 11f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 4))
@@ -598,7 +598,7 @@ object NativeGameOverlayHelper {
     private fun buildTelemetryCard(activity: Activity, rows: List<Pair<String, String>>): View {
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedBox(activity, "#19222D", "#263342", 14f)
+            background = roundedBox(activity, "#14141C", "#2E2E3C", 14f)
             setPadding(dp(activity, 13), dp(activity, 11), dp(activity, 13), dp(activity, 11))
         }
         rows.forEachIndexed { idx, (k, v) ->
@@ -608,12 +608,12 @@ object NativeGameOverlayHelper {
             }
             r.addView(TextView(activity).apply {
                 text = k
-                setTextColor(Color.parseColor("#8C99A8"))
+                setTextColor(Color.parseColor("#8E8E9C"))
                 textSize = 12f
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             r.addView(TextView(activity).apply {
                 text = v
-                setTextColor(Color.parseColor("#F1F5FA"))
+                setTextColor(Color.parseColor("#F6F6FA"))
                 textSize = 12.5f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             })
@@ -628,7 +628,7 @@ object NativeGameOverlayHelper {
     private fun roundedBox(activity: Activity, fillHex: String, strokeHex: String?, radiusDp: Float): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpF(activity, radiusDp)
+            cornerRadius = dpF(activity, minOf(radiusDp, 2f))
             setColor(Color.parseColor(fillHex))
             if (strokeHex != null) setStroke(dp(activity, 1), Color.parseColor(strokeHex))
         }
@@ -681,11 +681,11 @@ object NativeGameOverlayHelper {
             }
             hex.close()
 
-            fillPaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#18212E"), Color.parseColor("#0B0F17"), Shader.TileMode.CLAMP)
+            fillPaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#161620"), Color.parseColor("#08080D"), Shader.TileMode.CLAMP)
             canvas.drawPath(hex, fillPaint)
 
             strokePaint.strokeWidth = w * 0.065f
-            strokePaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#B8C4D4"), accent, Shader.TileMode.CLAMP)
+            strokePaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#FFFFFF"), accent, Shader.TileMode.CLAMP)
             canvas.drawPath(hex, strokePaint)
 
             textPaint.textSize = h * 0.28f
@@ -732,8 +732,8 @@ object NativeGameOverlayHelper {
             alpha = 0.86f
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpF(activity, 18f)
-                setColor(Color.parseColor("#CC10161E"))
+                cornerRadius = dpF(activity, 2f)
+                setColor(Color.parseColor("#DD0A0A0F"))
                 setStroke(dp(activity, 1), Color.parseColor(strokeHex))
             }
             elevation = dpF(activity, 8f)
@@ -755,7 +755,7 @@ object NativeGameOverlayHelper {
 
     private class AnimatedCyanBarView(activity: Activity) : View(activity) {
         private var phase = 0f
-        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2B313C") }
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#23232E") }
         private val segPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val rect = RectF()
         private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -785,7 +785,7 @@ object NativeGameOverlayHelper {
             rect.set(0f, 0f, w, h)
             canvas.drawRoundRect(rect, r, r, trackPaint)
 
-            segPaint.shader = LinearGradient(0f, 0f, w, 0f, Color.parseColor("#06B6D4"), Color.parseColor("#22E5FF"), Shader.TileMode.CLAMP)
+            segPaint.shader = LinearGradient(0f, 0f, w, 0f, Color.parseColor("#8E8E9C"), Color.parseColor("#FFFFFF"), Shader.TileMode.CLAMP)
 
             val seg1W = w * 0.28f
             val seg2W = w * 0.14f

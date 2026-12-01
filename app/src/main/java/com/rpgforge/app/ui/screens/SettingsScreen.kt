@@ -1,5 +1,6 @@
 package com.rpgforge.app.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -32,29 +32,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rpgforge.app.BuildConfig
+import com.rpgforge.app.R
 import com.rpgforge.app.core.model.LibraryViewMode
 import com.rpgforge.app.core.storage.AppPreferences
 import com.rpgforge.app.core.storage.EngineModuleId
 import com.rpgforge.app.core.storage.ModuleManager
 import com.rpgforge.app.core.storage.RtpPackageStatus
-import com.rpgforge.app.ui.components.RpgForgeBrandEmblem
 import com.rpgforge.app.ui.theme.AmoledBackground
-import com.rpgforge.app.ui.theme.ForgeAmber
-import com.rpgforge.app.ui.theme.ForgeAmberBorder
-import com.rpgforge.app.ui.theme.ForgeAmberContainer
-import com.rpgforge.app.ui.theme.ForgeEmerald
-import com.rpgforge.app.ui.theme.ForgeEmeraldContainer
+import com.rpgforge.app.ui.theme.ForgeActiveBevelBrush
+import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
+import com.rpgforge.app.ui.theme.ForgeButtonShape
+import com.rpgforge.app.ui.theme.ForgeCardShape
+import com.rpgforge.app.ui.theme.ForgeCardSmallShape
+import com.rpgforge.app.ui.theme.ForgeDiamondShape
+import com.rpgforge.app.ui.theme.ForgeFacetCardBrush
+import com.rpgforge.app.ui.theme.ForgeHexagonShape
+import com.rpgforge.app.ui.theme.ForgeSubtleBevelBrush
+import com.rpgforge.app.ui.theme.JetBrainsMonoFamily
 import com.rpgforge.app.ui.theme.M3OnPrimary
 import com.rpgforge.app.ui.theme.M3OnSurfaceVariant
+import com.rpgforge.app.ui.theme.M3Outline
 import com.rpgforge.app.ui.theme.M3OutlineVariant
 import com.rpgforge.app.ui.theme.M3Primary
 import com.rpgforge.app.ui.theme.SurfaceContainer
 import com.rpgforge.app.ui.theme.SurfaceContainerHigh
-import com.rpgforge.app.ui.theme.SurfaceContainerLow
 
 @Composable
 fun SettingsScreen(
@@ -75,7 +82,13 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Settings", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "SETTINGS",
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.6.sp
+            )
         }
 
         LazyColumn(
@@ -87,24 +100,46 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(SurfaceContainerLow)
-                        .border(1.dp, M3OutlineVariant, RoundedCornerShape(18.dp))
+                        .clip(ForgeCardShape)
+                        .background(ForgeFacetCardBrush)
+                        .border(1.dp, ForgeBevelBorderBrush, ForgeCardShape)
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        modifier = Modifier.size(50.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceContainerHigh),
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(ForgeHexagonShape)
+                            .border(1.2.dp, ForgeBevelBorderBrush, ForgeHexagonShape),
                         contentAlignment = Alignment.Center
-                    ) { RpgForgeBrandEmblem(size = 30.dp, tint = Color.White) }
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.rpgforge_emblem),
+                            contentDescription = "RPGForge",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("RPGForge", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("v${BuildConfig.VERSION_NAME}  ·  $gameCount Games  ·  $installedModuleCount/${EngineModuleId.entries.size} Modules", color = M3OnSurfaceVariant, fontSize = 12.sp)
+                        Text("RPGFORGE", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "v${BuildConfig.VERSION_NAME} // $gameCount GAMES // $installedModuleCount/${EngineModuleId.entries.size} CORES",
+                            color = M3OnSurfaceVariant,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 10.5.sp
+                        )
                     }
                     Box(
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(SurfaceContainerHigh).clickable(onClick = onOpenModulesTab).padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) { Text("Modules", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
+                        modifier = Modifier
+                            .clip(ForgeButtonShape)
+                            .background(Color.White)
+                            .clickable(onClick = onOpenModulesTab)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text("MODULES", color = M3OnPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
+                    }
                 }
             }
 
@@ -112,47 +147,64 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (hasStoragePermission) ForgeEmeraldContainer else ForgeAmberContainer)
-                        .border(1.dp, if (hasStoragePermission) ForgeEmerald.copy(alpha = 0.35f) else ForgeAmberBorder, RoundedCornerShape(14.dp))
+                        .clip(ForgeCardSmallShape)
+                        .background(if (hasStoragePermission) SurfaceContainer else Color(0xFF1A1A24))
+                        .border(1.dp, if (hasStoragePermission) ForgeBevelBorderBrush else ForgeActiveBevelBrush, ForgeCardSmallShape)
                         .clickable(onClick = onRequestStoragePermission)
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(if (hasStoragePermission) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber, null, tint = if (hasStoragePermission) ForgeEmerald else ForgeAmber, modifier = Modifier.size(19.dp))
+                    Icon(
+                        if (hasStoragePermission) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                        null,
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp)
+                    )
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (hasStoragePermission) "All Files Storage Granted" else "Storage Access Required", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (hasStoragePermission) "ALL FILES STORAGE GRANTED" else "STORAGE ACCESS REQUIRED",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.5.sp
+                        )
                         Text(
                             if (hasStoragePermission) "Full directory access enabled for saves & game scanning"
                             else "Tap to grant MANAGE_EXTERNAL_STORAGE permission",
-                            color = if (hasStoragePermission) Color(0xFFA7F3D0) else Color(0xFFFDE68A),
+                            color = M3OnSurfaceVariant,
                             fontSize = 11.sp
                         )
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = M3OnSurfaceVariant)
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White)
                 }
             }
 
             item {
-                SettingsGroupCard(title = "Ren'Py Engine (Ren'Py 8.5 · Ren'Py 7.7)") {
+                SettingsGroupCard(title = "REN'PY ENGINE // 8.5 · 7.7") {
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Graphics Renderer", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("auto" to "Auto (GLES2)", "gles2" to "GLES2").forEach { (key, label) ->
+                            listOf("auto" to "AUTO (GLES2)", "gles2" to "GLES2").forEach { (key, label) ->
                                 val active = prefs.renpyRenderer.equals(key, ignoreCase = true) ||
                                     (key == "auto" && !prefs.renpyRenderer.equals("gles2", ignoreCase = true))
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(ForgeButtonShape)
                                         .background(if (active) M3Primary else SurfaceContainer)
-                                        .border(1.dp, if (active) M3Primary else M3OutlineVariant, RoundedCornerShape(10.dp))
+                                        .border(1.dp, if (active) Color.White else M3OutlineVariant, ForgeButtonShape)
                                         .clickable { onRenpyRendererChange(key) }
-                                        .padding(vertical = 7.dp),
+                                        .padding(vertical = 8.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(label, color = if (active) M3OnPrimary else M3OnSurfaceVariant, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        label,
+                                        color = if (active) M3OnPrimary else M3OnSurfaceVariant,
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -167,7 +219,7 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsGroupCard(title = "RPG Maker Runtime (v1.0.0)") {
+                SettingsGroupCard(title = "RPG MAKER RUNTIME // v1.0.0") {
                     SettingsSwitchRow("Case-Insensitive VFS", "Resolve Windows asset casing & Unicode differences", prefs.caseInsensitiveVfs) { onTogglePreference("case_insensitive_vfs", it) }
                     CardDivider()
                     SettingsSwitchRow("NW.js & Node.js Compatibility Shim", "Emulates fs, path, nw.App & DKTools_Localization", prefs.nwjsShimEnabled) { onTogglePreference("nwjs_shim", it) }
@@ -184,21 +236,27 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsGroupCard(title = "Library Layout") {
+                SettingsGroupCard(title = "LIBRARY LAYOUT") {
                     Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(LibraryViewMode.GRID_5 to "5-Col Grid", LibraryViewMode.LIST to "List").forEach { (mode, label) ->
+                        listOf(LibraryViewMode.GRID_5 to "5-COL GRID", LibraryViewMode.LIST to "LIST VIEW").forEach { (mode, label) ->
                             val active = if (mode == LibraryViewMode.LIST) prefs.viewMode == LibraryViewMode.LIST else prefs.viewMode != LibraryViewMode.LIST
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(ForgeButtonShape)
                                     .background(if (active) M3Primary else SurfaceContainer)
-                                    .border(1.dp, if (active) M3Primary else M3OutlineVariant, RoundedCornerShape(10.dp))
+                                    .border(1.dp, if (active) Color.White else M3OutlineVariant, ForgeButtonShape)
                                     .clickable { onViewModeChange(mode) }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = 9.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(label, color = if (active) M3OnPrimary else M3OnSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    label,
+                                    color = if (active) M3OnPrimary else M3OnSurfaceVariant,
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
@@ -207,21 +265,22 @@ fun SettingsScreen(
 
             if (rtpPackages.isNotEmpty()) {
                 item {
-                    SettingsGroupCard(title = "Classic RPG Maker RTP Packages") {
+                    SettingsGroupCard(title = "CLASSIC RPG MAKER RTP PACKAGES") {
                         rtpPackages.forEachIndexed { idx, pkg ->
                             if (idx > 0) CardDivider()
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable { onImportRtp(pkg.id) }.padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Rounded.FolderZip, null, tint = if (pkg.installed) ForgeEmerald else M3OnSurfaceVariant, modifier = Modifier.size(19.dp))
+                                Icon(Icons.Rounded.FolderZip, null, tint = if (pkg.installed) Color.White else M3OnSurfaceVariant, modifier = Modifier.size(19.dp))
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(pkg.label, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        if (pkg.installed) "Installed (${ModuleManager.formatBytes(pkg.sizeBytes)})" else "Tap to import ZIP package",
-                                        color = if (pkg.installed) ForgeEmerald else M3OnSurfaceVariant,
-                                        fontSize = 11.5.sp
+                                        if (pkg.installed) "INSTALLED (${ModuleManager.formatBytes(pkg.sizeBytes)})" else "Tap to import ZIP package",
+                                        color = if (pkg.installed) Color(0xFFD4D4DE) else M3OnSurfaceVariant,
+                                        fontFamily = if (pkg.installed) JetBrainsMonoFamily else null,
+                                        fontSize = 11.sp
                                     )
                                 }
                                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = M3OnSurfaceVariant)
@@ -238,14 +297,17 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsGroupCard(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, color = M3OnSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(start = 2.dp)) {
+            Box(Modifier.size(5.dp).clip(ForgeDiamondShape).background(Color(0xFFA6A6B4)))
+            Text(title, color = M3OnSurfaceVariant, fontFamily = JetBrainsMonoFamily, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SurfaceContainerLow)
-                .border(1.dp, M3OutlineVariant, RoundedCornerShape(16.dp))
+                .clip(ForgeCardShape)
+                .background(ForgeFacetCardBrush)
+                .border(1.dp, ForgeSubtleBevelBrush, ForgeCardShape)
         ) { content() }
     }
 }
@@ -268,7 +330,8 @@ private fun SettingsSwitchRow(title: String, subtitle: String, checked: Boolean,
                 checkedThumbColor = M3OnPrimary,
                 checkedTrackColor = M3Primary,
                 uncheckedThumbColor = M3OnSurfaceVariant,
-                uncheckedTrackColor = SurfaceContainerHigh
+                uncheckedTrackColor = SurfaceContainerHigh,
+                uncheckedBorderColor = M3Outline
             )
         )
     }

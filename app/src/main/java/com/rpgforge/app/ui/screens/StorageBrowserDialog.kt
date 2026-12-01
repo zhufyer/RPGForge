@@ -21,8 +21,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
+import com.rpgforge.app.ui.theme.ForgeButtonShape
+import com.rpgforge.app.ui.theme.ForgeCardSmallShape
+import com.rpgforge.app.ui.theme.ForgeChipShape
+import com.rpgforge.app.ui.theme.ForgeDialogShape
+import com.rpgforge.app.ui.theme.ForgeMicroCutShape
+import com.rpgforge.app.ui.theme.ForgeSubtleBevelBrush
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -252,9 +257,9 @@ fun StorageBrowserDialog(
             modifier = Modifier
                 .fillMaxWidth(0.93f)
                 .fillMaxHeight(0.86f)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(ForgeDialogShape)
                 .background(Color(0xFF0A0A0F))
-                .border(1.dp, M3OutlineVariant, RoundedCornerShape(22.dp))
+                .border(1.dp, ForgeBevelBorderBrush, ForgeDialogShape)
         ) {
             // Header
             Row(
@@ -292,9 +297,9 @@ fun StorageBrowserDialog(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .height(36.dp)
-                    .clip(CircleShape)
+                    .clip(ForgeChipShape)
                     .background(SurfaceContainerLow)
-                    .border(1.dp, M3OutlineVariant, CircleShape)
+                    .border(1.dp, M3OutlineVariant, ForgeChipShape)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -344,9 +349,9 @@ fun StorageBrowserDialog(
                     val active = currentDir.absolutePath == dir.absolutePath
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(ForgeChipShape)
                             .background(if (active) M3PrimaryContainer else SurfaceContainer)
-                            .border(1.dp, if (active) M3Primary.copy(alpha = 0.45f) else M3OutlineVariant, CircleShape)
+                            .border(1.dp, if (active) M3Primary.copy(alpha = 0.45f) else M3OutlineVariant, ForgeChipShape)
                             .clickable { currentDir = dir }
                             .padding(horizontal = 11.dp, vertical = 5.dp)
                     ) {
@@ -373,9 +378,9 @@ fun StorageBrowserDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(ForgeCardSmallShape)
                         .background(M3PrimaryContainer.copy(alpha = 0.65f))
-                        .border(1.dp, M3Primary.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .border(1.dp, M3Primary.copy(alpha = 0.5f), ForgeCardSmallShape)
                         .clickable {
                             scope.launch {
                                 val hydrated = withContext(Dispatchers.IO) {
@@ -393,7 +398,7 @@ fun StorageBrowserDialog(
                         Text("${hint.engineType.displayName} Detected Here!", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = M3OnSurface)
                         Text("Tap to add ${currentDir.name}", fontSize = 11.sp, color = M3Primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Box(modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    Box(modifier = Modifier.clip(ForgeMicroCutShape).background(bg).padding(horizontal = 6.dp, vertical = 2.dp)) {
                         Text(hint.engineType.shortLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = fg)
                     }
                 }
@@ -489,7 +494,7 @@ private fun StorageBrowserRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ForgeCardSmallShape)
             .background(
                 when {
                     isDirectGame -> M3PrimaryContainer.copy(alpha = 0.28f)
@@ -506,7 +511,7 @@ private fun StorageBrowserRow(
                     item.isGameEntryFile -> M3Primary.copy(alpha = 0.4f)
                     else -> Color.Transparent
                 },
-                shape = RoundedCornerShape(12.dp)
+                shape = ForgeCardSmallShape
             )
             .clickable(onClick = onRowClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -516,7 +521,7 @@ private fun StorageBrowserRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(ForgeButtonShape)
                 .background(
                     when {
                         isDirectGame -> M3PrimaryContainer
@@ -566,7 +571,7 @@ private fun StorageBrowserRow(
                     val (bg, fg) = directHint.engineType.badgeColors()
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(ForgeMicroCutShape)
                             .background(bg)
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
@@ -575,7 +580,7 @@ private fun StorageBrowserRow(
                 } else if (hasNestedGames) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(ForgeMicroCutShape)
                             .background(M3TertiaryContainer)
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
@@ -605,7 +610,7 @@ private fun StorageBrowserRow(
         if (isDirectGame) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(ForgeChipShape)
                     .background(M3Primary)
                     .clickable { onQuickAddGame(item.file) }
                     .padding(horizontal = 9.dp, vertical = 5.dp)

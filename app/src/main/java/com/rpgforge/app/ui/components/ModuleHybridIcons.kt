@@ -2,7 +2,6 @@ package com.rpgforge.app.ui.components
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -13,7 +12,11 @@ import androidx.compose.ui.unit.dp
 import com.rpgforge.app.R
 import com.rpgforge.app.core.model.EngineType
 import com.rpgforge.app.core.storage.EngineModuleId
+import com.rpgforge.app.ui.theme.ForgeHexagonShape
 
+/**
+ * Monochrome Isometric Hexagonal Engine Module Vector Icon matching the RPGForge brand geometry.
+ */
 @Composable
 fun ModuleHybridIcon(
     module: EngineModuleId,
@@ -34,7 +37,7 @@ fun ModuleHybridIcon(
         contentScale = ContentScale.Fit,
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.22f))
+            .clip(ForgeHexagonShape)
     )
 }
 

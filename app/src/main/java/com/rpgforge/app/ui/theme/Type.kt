@@ -1,6 +1,6 @@
 package com.rpgforge.app.ui.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.sp
 import com.rpgforge.app.R
 
 /**
- * Bundled Google Fonts: Plus Jakarta Sans (UI / Display) & JetBrains Mono (Code / Hex / Vars).
+ * Bundled Google Fonts: Plus Jakarta Sans (Sharp Architectural UI) & JetBrains Mono (Tech Metadata / Vars).
  */
 val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
@@ -33,26 +33,28 @@ val RpgForgeTypography = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
-        letterSpacing = (-0.3).sp
+        letterSpacing = (-0.2).sp
     ),
     titleLarge = TextStyle(
         fontFamily = PlusJakartaSansFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
-        letterSpacing = (-0.2).sp
+        letterSpacing = 0.1.sp
     ),
     titleMedium = TextStyle(
         fontFamily = PlusJakartaSansFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 19.sp
+        lineHeight = 19.sp,
+        letterSpacing = 0.15.sp
     ),
     titleSmall = TextStyle(
         fontFamily = PlusJakartaSansFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 12.5.sp,
-        lineHeight = 17.sp
+        lineHeight = 17.sp,
+        letterSpacing = 0.2.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaSansFamily,
@@ -68,30 +70,32 @@ val RpgForgeTypography = Typography(
     ),
     labelLarge = TextStyle(
         fontFamily = PlusJakartaSansFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 12.sp,
-        lineHeight = 16.sp
+        lineHeight = 16.sp,
+        letterSpacing = 0.4.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = PlusJakartaSansFamily,
+        fontFamily = JetBrainsMonoFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.25.sp
+        letterSpacing = 0.35.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = PlusJakartaSansFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = JetBrainsMonoFamily,
+        fontWeight = FontWeight.Bold,
         fontSize = 10.sp,
         lineHeight = 12.sp,
-        letterSpacing = 0.25.sp
+        letterSpacing = 0.45.sp
     )
 )
 
+/** Razor-sharp 45-degree chamfered Material 3 shapes across the entire app. */
 val RpgForgeShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = CutCornerShape(4.dp),
+    small = CutCornerShape(topStart = 7.dp, topEnd = 2.dp, bottomEnd = 7.dp, bottomStart = 2.dp),
+    medium = CutCornerShape(topStart = 11.dp, topEnd = 3.dp, bottomEnd = 11.dp, bottomStart = 3.dp),
+    large = CutCornerShape(topStart = 14.dp, topEnd = 3.dp, bottomEnd = 14.dp, bottomStart = 3.dp),
+    extraLarge = CutCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
 )

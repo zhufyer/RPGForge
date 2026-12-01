@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- 3-Plane Isometric Monochrome Hexagon -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M64,6 L116,36 L64,66 L12,36 Z" />
+    <path android:fillColor="#FFA6A6B4" android:pathData="M12,36 L64,66 L64,122 L12,92 Z" />
+    <path android:fillColor="#FF4A4A56" android:pathData="M116,36 L64,66 L64,122 L116,92 Z" />
+    <!-- Recessed Obsidian Hex Core -->
+    <path android:fillColor="#FF09090E" android:pathData="M64,20 L103,42 L103,86 L64,108 L25,86 L25,42 Z" />
+    <path android:strokeColor="#48FFFFFF" android:strokeWidth="1.2" android:pathData="M25,86 L25,42 L64,20 L103,42" />
+    <!-- Faceted Angular Prism Frame -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M40,44 L54,34 L68,44 L54,84 Z" />
+    <path android:fillColor="#FF9696A4" android:pathData="M54,34 L68,44 L54,84 Z" />
+    <path android:fillColor="#FF09090E" android:pathData="M54,48 L54,74" android:strokeColor="#FF09090E" android:strokeWidth="2.5" />
+    <!-- Sharp Chamfered 8 -->
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M72,56 L77,51 H89 L94,56 V66 L89,71 L94,76 V88 L89,93 H77 L72,88 V76 L77,71 L72,66 Z M78,57 V65 H88 V57 Z M78,76 V87 H88 V76 Z" />
+</vector>

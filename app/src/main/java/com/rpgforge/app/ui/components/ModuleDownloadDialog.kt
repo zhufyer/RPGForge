@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -45,12 +44,17 @@ import com.rpgforge.app.core.storage.ModuleDeliveryType
 import com.rpgforge.app.core.storage.ModuleInstallPhase
 import com.rpgforge.app.core.storage.ModuleManager
 import com.rpgforge.app.ui.theme.ForgeAccent
+import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
+import com.rpgforge.app.ui.theme.ForgeButtonShape
+import com.rpgforge.app.ui.theme.ForgeCardSmallShape
+import com.rpgforge.app.ui.theme.ForgeDialogShape
 import com.rpgforge.app.ui.theme.ForgeEmerald
+import com.rpgforge.app.ui.theme.ForgeSharpRect
+import com.rpgforge.app.ui.theme.JetBrainsMonoFamily
 import com.rpgforge.app.ui.theme.M3Error
 import com.rpgforge.app.ui.theme.M3OnPrimary
 import com.rpgforge.app.ui.theme.M3OnSurface
 import com.rpgforge.app.ui.theme.M3OnSurfaceVariant
-import com.rpgforge.app.ui.theme.M3OutlineVariant
 import com.rpgforge.app.ui.theme.M3Primary
 import com.rpgforge.app.ui.theme.SurfaceContainer
 import com.rpgforge.app.ui.theme.SurfaceContainerLow
@@ -85,7 +89,6 @@ fun ModuleAutoInstallDialog(
         }
     }
 
-    // Automatically launch as soon as Android package installer finishes for Godot modules!
     LaunchedEffect(phase) {
         if (phase is ModuleInstallPhase.Installed && module.deliveryType == ModuleDeliveryType.NATIVE_APK) {
             delay(220L)
@@ -100,27 +103,29 @@ fun ModuleAutoInstallDialog(
             }
         },
         containerColor = SurfaceContainerLow,
-        shape = RoundedCornerShape(22.dp),
+        shape = ForgeDialogShape,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ModuleHybridIcon(module = module, size = 44.dp, showVersionBadge = true)
+                ModuleHybridIcon(module = module, size = 46.dp, showVersionBadge = true)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = when (phase) {
-                            is ModuleInstallPhase.Installed -> "Module Ready"
-                            is ModuleInstallPhase.Failed -> "Module Install Failed"
-                            is ModuleInstallPhase.AwaitingInstaller -> "Confirm Installation"
-                            else -> "Preparing Engine Module"
+                            is ModuleInstallPhase.Installed -> "MODULE READY"
+                            is ModuleInstallPhase.Failed -> "INSTALL FAILED"
+                            is ModuleInstallPhase.AwaitingInstaller -> "CONFIRM INSTALL"
+                            else -> "PREPARING MODULE"
                         },
                         color = M3OnSurface,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.8.sp
                     )
                     Text(
-                        text = "${module.targetVersion}  ·  ${game.title}",
+                        text = "${module.targetVersion} // ${game.title}",
                         color = M3OnSurfaceVariant,
-                        fontSize = 12.sp,
+                        fontFamily = JetBrainsMonoFamily,
+                        fontSize = 11.sp,
                         maxLines = 1
                     )
                 }
@@ -131,63 +136,63 @@ fun ModuleAutoInstallDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(ForgeCardSmallShape)
                         .background(SurfaceContainer)
-                        .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                        .border(1.dp, ForgeBevelBorderBrush, ForgeCardSmallShape)
                         .padding(12.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(module.displayName, color = M3OnSurface, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(module.displayName, color = M3OnSurface, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                         Text(module.engineDetail, color = M3OnSurfaceVariant, fontSize = 11.5.sp)
 
                         when (phase) {
                             is ModuleInstallPhase.Downloading -> {
-                                val pct = if (phase.fraction >= 0f) "${(phase.fraction * 100).toInt()}%" else "Connecting…"
+                                val pct = if (phase.fraction >= 0f) "${(phase.fraction * 100).toInt()}%" else "CONNECTING..."
                                 val detail = if (phase.totalBytes > 0L) {
                                     "${ModuleManager.formatBytes(phase.bytesDownloaded)} / ${ModuleManager.formatBytes(phase.totalBytes)}"
                                 } else {
                                     ModuleManager.formatBytes(phase.bytesDownloaded)
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Downloading ${module.archiveFile}…", color = ForgeAccent, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
-                                    Text(pct, color = M3OnSurface, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text("Downloading ${module.archiveFile}…", color = ForgeAccent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(pct, color = M3OnSurface, fontFamily = JetBrainsMonoFamily, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
                                 if (phase.fraction >= 0f) {
                                     LinearProgressIndicator(
                                         progress = { phase.fraction },
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                                        color = ForgeAccent,
-                                        trackColor = Color(0xFF252834)
+                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(ForgeSharpRect),
+                                        color = Color.White,
+                                        trackColor = Color(0xFF262632)
                                     )
                                 } else {
                                     LinearProgressIndicator(
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                                        color = ForgeAccent,
-                                        trackColor = Color(0xFF252834)
+                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(ForgeSharpRect),
+                                        color = Color.White,
+                                        trackColor = Color(0xFF262632)
                                     )
                                 }
-                                Text(detail, color = M3OnSurfaceVariant, fontSize = 11.sp)
+                                Text(detail, color = M3OnSurfaceVariant, fontFamily = JetBrainsMonoFamily, fontSize = 10.5.sp)
                             }
                             is ModuleInstallPhase.Extracting -> {
                                 Text("Installing runtime files (${phase.filesExtracted} extracted)…", color = ForgeEmerald, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
                                 LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                                    color = ForgeEmerald,
-                                    trackColor = Color(0xFF252834)
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(ForgeSharpRect),
+                                    color = Color.White,
+                                    trackColor = Color(0xFF262632)
                                 )
                             }
                             is ModuleInstallPhase.AwaitingInstaller -> {
                                 Text(
                                     "Tap Install in the Android prompt to register ${module.targetVersion}. Your game will launch automatically once installed.",
-                                    color = ForgeAccent,
+                                    color = Color(0xFFD4D4DE),
                                     fontSize = 12.sp
                                 )
                             }
                             is ModuleInstallPhase.Installed -> {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.CheckCircle, null, tint = ForgeEmerald, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.CheckCircle, null, tint = Color.White, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Installed ${phase.version} — launching game…", color = ForgeEmerald, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                    Text("Installed ${phase.version} — launching game…", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                             is ModuleInstallPhase.Failed -> {
@@ -215,8 +220,8 @@ fun ModuleAutoInstallDialog(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
-                    shape = RoundedCornerShape(10.dp)
-                ) { Text("Retry Download", fontWeight = FontWeight.Bold) }
+                    shape = ForgeButtonShape
+                ) { Text("RETRY", fontWeight = FontWeight.Black, letterSpacing = 0.8.sp) }
             } else if (phase is ModuleInstallPhase.AwaitingInstaller) {
                 Button(
                     onClick = {
@@ -224,13 +229,13 @@ fun ModuleAutoInstallDialog(
                         if (ModuleManager.isInstalled(context, module)) onReadyToLaunch()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
-                    shape = RoundedCornerShape(10.dp)
-                ) { Text("Launch Now", fontWeight = FontWeight.Bold) }
+                    shape = ForgeButtonShape
+                ) { Text("LAUNCH", fontWeight = FontWeight.Black, letterSpacing = 0.8.sp) }
             }
         },
         dismissButton = {
             if (phase !is ModuleInstallPhase.Downloading && phase !is ModuleInstallPhase.Extracting) {
-                TextButton(onClick = onDismiss) { Text("Cancel", color = M3OnSurfaceVariant) }
+                TextButton(onClick = onDismiss, shape = ForgeButtonShape) { Text("CANCEL", color = M3OnSurfaceVariant, fontWeight = FontWeight.Bold) }
             }
         }
     )

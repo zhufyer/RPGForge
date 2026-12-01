@@ -26,8 +26,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
+import com.rpgforge.app.ui.theme.ForgeButtonShape
+import com.rpgforge.app.ui.theme.ForgeCardShape
+import com.rpgforge.app.ui.theme.ForgeCardSmallShape
+import com.rpgforge.app.ui.theme.ForgeChipShape
+import com.rpgforge.app.ui.theme.ForgeDialogShape
+import com.rpgforge.app.ui.theme.ForgeHexagonShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -153,11 +158,11 @@ fun CustomizableGamepadOverlay(
                     .then(
                         if (editMode) {
                             Modifier
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(ForgeCardShape)
                                 .border(
                                     width = if (isSelected) 2.dp else 1.dp,
                                     color = if (isSelected) M3Primary else Color.White.copy(alpha = 0.25f),
-                                    shape = RoundedCornerShape(18.dp)
+                                    shape = ForgeCardShape
                                 )
                                 .pointerInput(editMode, maxWidthPx, maxHeightPx) {
                                     detectTapGestures(onTap = { selectedTargetId = "DPAD" })
@@ -207,7 +212,7 @@ fun CustomizableGamepadOverlay(
                 val cx = btn.xFraction * maxWidthPx
                 val cy = btn.yFraction * maxHeightPx
                 val isSelected = editMode && selectedTargetId == btn.id
-                val shape = if (btn.shape == VirtualButtonShape.PILL) RoundedCornerShape(999.dp) else CircleShape
+                val shape = if (btn.shape == VirtualButtonShape.PILL) ForgeButtonShape else ForgeHexagonShape
                 val accent = when (btn.keyCode) {
                     13, 90 -> M3Primary
                     27, 88 -> Color(0xFFB8B6C4)
@@ -309,7 +314,7 @@ fun CustomizableGamepadOverlay(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 10.dp, start = 12.dp, end = 66.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = ForgeCardShape,
                 color = Color(0xFF0D0D12).copy(alpha = 0.94f),
                 border = androidx.compose.foundation.BorderStroke(1.dp, M3OutlineVariant)
             ) {
@@ -454,9 +459,9 @@ private fun DpadArrowButton(
     Box(
         modifier = Modifier
             .size(sizeDp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ForgeButtonShape)
             .background(Color(0xFF0E0E13).copy(alpha = 0.78f))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), ForgeButtonShape)
             .then(
                 if (!editMode) {
                     Modifier.pointerInput(keyCode) {
@@ -481,11 +486,11 @@ private fun EditActionIcon(icon: ImageVector, label: String, tint: Color, onClic
     Surface(
         modifier = Modifier
             .size(42.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ForgeCardSmallShape)
             .clickable(onClick = onClick),
         color = Color(0xFF0F0F15).copy(alpha = 0.92f),
         border = androidx.compose.foundation.BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(12.dp)
+        shape = ForgeCardSmallShape
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
@@ -497,11 +502,11 @@ private fun EditActionIcon(icon: ImageVector, label: String, tint: Color, onClic
 private fun InspectorChip(label: String, tint: Color = M3OnSurface, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .clip(ForgeButtonShape)
             .clickable(onClick = onClick),
         color = SurfaceContainerHigh,
         border = androidx.compose.foundation.BorderStroke(1.dp, M3OutlineVariant),
-        shape = RoundedCornerShape(999.dp)
+        shape = ForgeButtonShape
     ) {
         Text(
             text = label,
@@ -540,10 +545,10 @@ private fun KeyPickerDialog(
                         val active = cat == selectedCategory
                         Surface(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(ForgeButtonShape)
                                 .clickable { selectedCategory = cat },
                             color = if (active) M3PrimaryContainer else SurfaceContainerHigh,
-                            shape = RoundedCornerShape(999.dp)
+                            shape = ForgeButtonShape
                         ) {
                             Text(
                                 text = cat,
@@ -567,11 +572,11 @@ private fun KeyPickerDialog(
                         filtered.forEach { keyDef ->
                             Surface(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(ForgeButtonShape)
                                     .clickable { onPick(keyDef) },
                                 color = SurfaceContainer,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, M3OutlineVariant),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = ForgeButtonShape
                             ) {
                                 Text(
                                     text = keyDef.label,
@@ -626,7 +631,7 @@ fun BoxScope.VisualKeyboardOverlay(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         color = Color(0xFF07070B).copy(alpha = 0.92f),
         border = androidx.compose.foundation.BorderStroke(1.dp, M3OutlineVariant),
-        shape = RoundedCornerShape(16.dp)
+        shape = ForgeCardShape
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -655,7 +660,7 @@ fun BoxScope.VisualKeyboardOverlay(
                     tint = M3OnSurfaceVariant,
                     modifier = Modifier
                         .size(24.dp)
-                        .clip(CircleShape)
+                        .clip(ForgeHexagonShape)
                         .clickable(onClick = onClose)
                         .padding(2.dp)
                 )
@@ -671,9 +676,9 @@ fun BoxScope.VisualKeyboardOverlay(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(ForgeChipShape)
                                 .background(SurfaceContainerHigh)
-                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.08f), ForgeChipShape)
                                 .pointerInput(code) {
                                     detectTapGestures(
                                         onPress = {
@@ -723,9 +728,9 @@ fun ExitGameConfirmDialog(
             Column(
                 modifier = Modifier
                     .width(340.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(ForgeDialogShape)
                     .background(Color(0xF5111720))
-                    .border(1.dp, Color(0xFF283442), RoundedCornerShape(22.dp))
+                    .border(1.dp, Color(0xFF2E2E3C), ForgeDialogShape)
                     .clickable(enabled = false) {}
                     .padding(horizontal = 22.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -769,9 +774,9 @@ fun ExitGameConfirmDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF1D242E))
-                            .border(1.dp, Color(0xFF333F4E), RoundedCornerShape(12.dp))
+                            .clip(ForgeCardSmallShape)
+                            .background(Color(0xFF14141C))
+                            .border(1.dp, Color(0xFF3A3A48), ForgeCardSmallShape)
                             .clickable(onClick = onDismiss),
                         contentAlignment = Alignment.Center
                     ) {
@@ -782,13 +787,13 @@ fun ExitGameConfirmDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(ForgeCardSmallShape)
                             .background(
                                 androidx.compose.ui.graphics.Brush.verticalGradient(
                                     colors = listOf(Color(0xFF2DB6FF), Color(0xFF0E7AE2))
                                 )
                             )
-                            .border(1.dp, Color(0xFF56C9FF).copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.55f), ForgeCardSmallShape)
                             .clickable(onClick = onConfirmExit),
                         contentAlignment = Alignment.Center
                     ) {

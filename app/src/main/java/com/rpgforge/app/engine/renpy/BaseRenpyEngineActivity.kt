@@ -890,7 +890,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#8C99A8"))
                 tv.background = roundedChipBg(
                     if (active) "#0E7AE2" else "#141C25",
-                    if (active) "#38BDF8" else "#243140",
+                    if (active) "#FFFFFF" else "#2A2A36",
                     9f
                 )
             }
@@ -960,7 +960,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#8C99A8"))
                 tv.background = roundedChipBg(
                     if (active) "#0E64B5" else "#151D27",
-                    if (active) "#38BDF8" else "#243140",
+                    if (active) "#FFFFFF" else "#2A2A36",
                     8f
                 )
             }

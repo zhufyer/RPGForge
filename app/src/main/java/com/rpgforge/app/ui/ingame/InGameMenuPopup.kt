@@ -18,7 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
+import com.rpgforge.app.ui.theme.ForgeButtonShape
+import com.rpgforge.app.ui.theme.ForgeCardShape
+import com.rpgforge.app.ui.theme.ForgeCardSmallShape
+import com.rpgforge.app.ui.theme.ForgeChipShape
+import com.rpgforge.app.ui.theme.ForgeDialogShape
+import com.rpgforge.app.ui.theme.ForgeMicroCutShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -96,14 +102,14 @@ private enum class CheatSubTab(val label: String) {
     CONSOLE("Console")
 }
 
-private val GlassSurface = Color(0xF410161E)
-private val GlassRail = Color(0xFF141C25)
-private val GlassCard = Color(0xFF19222D)
-private val GlassActivePill = Color(0xFF253240)
-private val GlassBorder = Color(0xFF263342)
-private val GlassCyan = Color(0xFF22B8FF)
-private val GlassTextPrimary = Color(0xFFF1F5FA)
-private val GlassTextMuted = Color(0xFF8C99A8)
+private val GlassSurface = Color(0xF50A0A0F)
+private val GlassRail = Color(0xFF0E0E15)
+private val GlassCard = Color(0xFF14141C)
+private val GlassActivePill = Color(0xFF22222E)
+private val GlassBorder = Color(0xFF2C2C3A)
+private val GlassCyan = Color(0xFFFFFFFF)
+private val GlassTextPrimary = Color(0xFFF6F6FA)
+private val GlassTextMuted = Color(0xFF8E8E9C)
 
 /**
  * GameHub-style sleek floating right-side glassmorphic control panel for all Compose engine activities
@@ -173,9 +179,9 @@ fun InGameMenuPopup(
                     .fillMaxHeight(0.94f)
                     .fillMaxWidth(0.74f)
                     .widthIn(min = 410.dp, max = 560.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(ForgeDialogShape)
                     .background(GlassSurface)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(22.dp))
+                    .border(1.dp, ForgeBevelBorderBrush, ForgeDialogShape)
                     .clickable(enabled = false) {}
             ) {
                 // Left Navigation Rail
@@ -217,7 +223,7 @@ fun InGameMenuPopup(
                         icon = Icons.AutoMirrored.Rounded.ExitToApp,
                         label = "Exit",
                         selected = false,
-                        tintOverride = Color(0xFFB5C2D1),
+                        tintOverride = Color(0xFFD0D0DC),
                         onClick = { showExitModal = true }
                     )
                 }
@@ -255,7 +261,7 @@ fun InGameMenuPopup(
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(ForgeChipShape)
                                         .background(GlassCard)
                                         .clickable { refreshSnapshot("Live data refreshed") },
                                     contentAlignment = Alignment.Center
@@ -266,7 +272,7 @@ fun InGameMenuPopup(
                             Box(
                                 modifier = Modifier
                                     .size(30.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(ForgeChipShape)
                                     .background(GlassCard)
                                     .clickable(onClick = onDismiss),
                                 contentAlignment = Alignment.Center
@@ -281,7 +287,7 @@ fun InGameMenuPopup(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(ForgeChipShape)
                                 .background(GlassCyan.copy(alpha = 0.14f))
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
@@ -351,7 +357,7 @@ fun InGameMenuPopup(
                                             colors = SliderDefaults.colors(
                                                 thumbColor = Color.White,
                                                 activeTrackColor = GlassCyan,
-                                                inactiveTrackColor = Color(0xFF2B3847)
+                                                inactiveTrackColor = Color(0xFF242430)
                                             )
                                         )
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -411,7 +417,7 @@ fun InGameMenuPopup(
                                             colors = SliderDefaults.colors(
                                                 thumbColor = Color.White,
                                                 activeTrackColor = GlassCyan,
-                                                inactiveTrackColor = Color(0xFF2B3847)
+                                                inactiveTrackColor = Color(0xFF242430)
                                             )
                                         )
                                     }
@@ -638,8 +644,8 @@ fun InGameMenuPopup(
                                                 }
                                             },
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = GlassCyan, contentColor = Color(0xFF061018))
+                                            shape = ForgeButtonShape,
+                                            colors = ButtonDefaults.buttonColors(containerColor = GlassCyan, contentColor = Color(0xFF060609))
                                         ) { Text("Teleport Now", fontWeight = FontWeight.Bold) }
                                     }
 
@@ -658,22 +664,22 @@ fun InGameMenuPopup(
                                                 }
                                             },
                                             modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = GlassCyan, contentColor = Color(0xFF061018))
+                                            shape = ForgeButtonShape,
+                                            colors = ButtonDefaults.buttonColors(containerColor = GlassCyan, contentColor = Color(0xFF060609))
                                         ) { Text("Execute", fontWeight = FontWeight.Bold) }
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF080C12))
-                                                .border(1.dp, GlassBorder, RoundedCornerShape(10.dp))
+                                                .clip(ForgeButtonShape)
+                                                .background(Color(0xFF08080D))
+                                                .border(1.dp, GlassBorder, ForgeButtonShape)
                                                 .padding(10.dp)
                                         ) {
                                             Text(
                                                 text = (listOf(consoleOutput) + runtimeLogs.takeLast(8)).joinToString("\n"),
                                                 fontFamily = FontFamily.Monospace,
                                                 fontSize = 10.5.sp,
-                                                color = Color(0xFF7CE7FF)
+                                                color = Color(0xFFE4E4EE)
                                             )
                                         }
                                     }
@@ -771,7 +777,7 @@ private fun RailItemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ForgeCardSmallShape)
             .background(if (selected) GlassActivePill else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -794,9 +800,9 @@ private fun GlassCardGroup(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(ForgeCardShape)
             .background(GlassCard)
-            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, GlassBorder, ForgeCardShape)
     ) {
         content()
     }
@@ -828,8 +834,8 @@ private fun GlassSwitchRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = GlassCyan,
-                uncheckedThumbColor = Color(0xFFD0D7E2),
-                uncheckedTrackColor = Color(0xFF2D3846),
+                uncheckedThumbColor = Color(0xFFA6A6B4),
+                uncheckedTrackColor = Color(0xFF242430),
                 uncheckedBorderColor = Color.Transparent
             )
         )
@@ -860,9 +866,9 @@ private fun GlassActionRow(
 private fun GlassChip(label: String, selected: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(ForgeChipShape)
             .background(if (selected) GlassCyan.copy(alpha = 0.20f) else GlassCard)
-            .border(1.dp, if (selected) GlassCyan else GlassBorder, RoundedCornerShape(9.dp))
+            .border(1.dp, if (selected) GlassCyan else GlassBorder, ForgeChipShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
@@ -876,9 +882,9 @@ private fun GlassSearchField(value: String, onChange: (String) -> Unit, placehol
         modifier = Modifier
             .fillMaxWidth()
             .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF0C1118))
-            .border(1.dp, GlassBorder, RoundedCornerShape(10.dp))
+            .clip(ForgeButtonShape)
+            .background(Color(0xFF0A0A10))
+            .border(1.dp, GlassBorder, ForgeButtonShape)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -899,9 +905,9 @@ private fun GlassInlineInput(value: String, onChange: (String) -> Unit, placehol
     Box(
         modifier = modifier
             .height(32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF0C1118))
-            .border(1.dp, GlassBorder, RoundedCornerShape(8.dp))
+            .clip(ForgeChipShape)
+            .background(Color(0xFF0A0A10))
+            .border(1.dp, GlassBorder, ForgeChipShape)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -930,9 +936,9 @@ private fun LiveValueRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ForgeButtonShape)
             .background(GlassCard)
-            .border(1.dp, GlassBorder, RoundedCornerShape(10.dp))
+            .border(1.dp, GlassBorder, ForgeButtonShape)
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -950,12 +956,12 @@ private fun LiveValueRow(
         GlassInlineInput(value, onValueChange, "0", Modifier.width(66.dp))
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(7.dp))
+                .clip(ForgeMicroCutShape)
                 .background(GlassCyan)
                 .clickable(onClick = onApply)
                 .padding(horizontal = 9.dp, vertical = 6.dp)
         ) {
-            Text("Set", color = Color(0xFF061018), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Set", color = Color(0xFF060609), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -965,9 +971,9 @@ private fun GlassHint(text: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ForgeCardSmallShape)
             .background(GlassCard)
-            .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, GlassBorder, ForgeCardSmallShape)
             .padding(12.dp)
     ) {
         Text(text, color = GlassTextMuted, fontSize = 12.sp)

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
@@ -32,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -46,14 +44,13 @@ import coil.compose.AsyncImage
 import com.rpgforge.app.R
 import com.rpgforge.app.core.storage.EngineModuleId
 import com.rpgforge.app.ui.components.ModuleHybridIcon
+import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
+import com.rpgforge.app.ui.theme.ForgeCardShape
+import com.rpgforge.app.ui.theme.JetBrainsMonoFamily
 import java.io.File
 
 /**
- * GameFusion-inspired full-screen blurred cover launch screen used across RPGForge engines:
- * - Soft blurred game cover background + obsidian vignette
- * - Center hero: [Module Hybrid Icon]  ⇄  [Game Cover Icon]
- * - "Game starting..." status + glowing animated cyan segmented pill bar
- * - Bottom-right "Powered by RPGFORGE" brand mark
+ * Monochrome obsidian angular launch screen synchronized with the Isometric Hex Engine & Blade style.
  */
 @Composable
 fun GameStartingOverlay(
@@ -77,9 +74,8 @@ fun GameStartingOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF05070B))
+            .background(Color(0xFF060609))
     ) {
-        // Blurred ambient cover backdrop
         if (coverFile != null) {
             AsyncImage(
                 model = coverFile,
@@ -88,7 +84,7 @@ fun GameStartingOverlay(
                 modifier = Modifier
                     .fillMaxSize()
                     .blur(38.dp)
-                    .alpha(0.36f)
+                    .alpha(0.30f)
             )
         } else {
             Image(
@@ -98,22 +94,20 @@ fun GameStartingOverlay(
                 modifier = Modifier
                     .fillMaxSize()
                     .blur(46.dp)
-                    .alpha(0.18f)
+                    .alpha(0.16f)
             )
         }
 
-        // Deep cinematic radial vignette
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(Color(0x990B0E15), Color(0xEE040508))
+                        colors = listOf(Color(0x990A0A0F), Color(0xF0050508))
                     )
                 )
         )
 
-        // Center launch hero
         Column(
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -123,21 +117,21 @@ fun GameStartingOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                ModuleHybridIcon(module = moduleId, size = 56.dp, showVersionBadge = true)
+                ModuleHybridIcon(module = moduleId, size = 58.dp, showVersionBadge = true)
 
                 Icon(
                     imageVector = Icons.Rounded.SwapHoriz,
                     contentDescription = null,
-                    tint = Color(0xFFB8C4D4),
+                    tint = Color(0xFFA6A6B4),
                     modifier = Modifier.size(22.dp)
                 )
 
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF141923))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp)),
+                        .size(58.dp)
+                        .clip(ForgeCardShape)
+                        .background(Color(0xFF101016))
+                        .border(1.2.dp, ForgeBevelBorderBrush, ForgeCardShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (coverFile != null) {
@@ -161,26 +155,23 @@ fun GameStartingOverlay(
             Spacer(Modifier.height(28.dp))
 
             Text(
-                text = statusText,
-                color = Color(0xFFE6ECF5),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.2.sp
+                text = statusText.uppercase(),
+                color = Color(0xFFF0F0F6),
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
             )
 
             Spacer(Modifier.height(14.dp))
 
-            // Animated cyan segmented pill progress bar
+            // Razor-sharp unrounded monochrome white/silver sweeping progress bar
             Canvas(
                 modifier = Modifier
                     .width(230.dp)
-                    .height(6.dp)
+                    .height(4.dp)
             ) {
-                val r = CornerRadius(size.height / 2f, size.height / 2f)
-                drawRoundRect(
-                    color = Color(0xFF2B313C),
-                    cornerRadius = r
-                )
+                drawRect(color = Color(0xFF23232E))
                 val seg1W = size.width * 0.28f
                 val seg2W = size.width * 0.14f
                 val x1 = ((sweep * (size.width + seg1W)) - seg1W)
@@ -190,11 +181,10 @@ fun GameStartingOverlay(
                     val left = startX.coerceIn(0f, size.width)
                     val right = (startX + segW).coerceIn(0f, size.width)
                     if (right - left > 2f) {
-                        drawRoundRect(
-                            brush = Brush.horizontalGradient(listOf(Color(0xFF06B6D4), Color(0xFF22E5FF))),
+                        drawRect(
+                            brush = Brush.horizontalGradient(listOf(Color(0xFF8E8E9C), Color(0xFFFFFFFF))),
                             topLeft = Offset(left, 0f),
-                            size = Size(right - left, size.height),
-                            cornerRadius = r
+                            size = Size(right - left, size.height)
                         )
                     }
                 }
@@ -203,7 +193,6 @@ fun GameStartingOverlay(
             }
         }
 
-        // Bottom-right "Powered by RPGFORGE" watermark
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -211,17 +200,19 @@ fun GameStartingOverlay(
             horizontalAlignment = Alignment.Start
         ) {
             Text(
-                text = "Powered by",
-                color = Color(0xFF8C96A6),
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Medium
+                text = "POWERED BY",
+                color = Color(0xFF8E8E9C),
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.2.sp
             )
             Text(
                 text = "RPGFORGE",
-                color = Color(0xFFF0F4FA),
+                color = Color.White,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Black,
-                letterSpacing = 1.6.sp
+                letterSpacing = 2.4.sp
             )
         }
     }

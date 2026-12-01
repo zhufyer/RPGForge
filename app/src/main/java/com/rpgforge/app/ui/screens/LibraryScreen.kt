@@ -27,8 +27,19 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.rpgforge.app.ui.theme.ForgeActiveBevelBrush
+import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
+import com.rpgforge.app.ui.theme.ForgeButtonShape
+import com.rpgforge.app.ui.theme.ForgeCardShape
+import com.rpgforge.app.ui.theme.ForgeCardSmallShape
+import com.rpgforge.app.ui.theme.ForgeChipShape
+import com.rpgforge.app.ui.theme.ForgeDialogShape
+import com.rpgforge.app.ui.theme.ForgeDiamondShape
+import com.rpgforge.app.ui.theme.ForgeFacetCardBrush
+import com.rpgforge.app.ui.theme.ForgeMicroCutShape
+import com.rpgforge.app.ui.theme.ForgeSharpRect
+import com.rpgforge.app.ui.theme.ForgeSubtleBevelBrush
+import com.rpgforge.app.ui.theme.JetBrainsMonoFamily
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -229,7 +240,7 @@ fun LibraryScreen(
                         )
                         Spacer(Modifier.height(5.dp))
                         Box(
-                            modifier = Modifier.width(18.dp).height(3.dp).clip(CircleShape)
+                            modifier = Modifier.width(22.dp).height(2.5.dp).clip(ForgeSharpRect)
                                 .background(if (selected) Color.White else Color.Transparent)
                         )
                     }
@@ -237,10 +248,15 @@ fun LibraryScreen(
             }
 
             Box(
-                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onPickFolderDirectManual),
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(ForgeChipShape)
+                    .background(SurfaceContainer)
+                    .border(1.dp, ForgeSubtleBevelBrush, ForgeChipShape)
+                    .clickable(onClick = onPickFolderDirectManual),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = "Open Game Folder", tint = Color.White, modifier = Modifier.size(21.dp))
+                Icon(Icons.Rounded.FolderOpen, contentDescription = "Open Game Folder", tint = Color.White, modifier = Modifier.size(19.dp))
             }
         }
 
@@ -251,7 +267,7 @@ fun LibraryScreen(
             GameHubActionTile(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.TravelExplore,
-                iconTint = Color(0xFF60A5FA),
+                iconTint = Color.White,
                 label = "Auto-Scan",
                 badge = null,
                 onClick = onPickFolderScanAll
@@ -259,7 +275,7 @@ fun LibraryScreen(
             GameHubActionTile(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Rounded.Extension,
-                iconTint = Color(0xFFC084FC),
+                iconTint = Color(0xFFD4D4DE),
                 label = "Modules",
                 badge = "$installedModuleCount/${EngineModuleId.entries.size}",
                 badgeReady = installedModuleCount == EngineModuleId.entries.size,
@@ -280,16 +296,16 @@ fun LibraryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(ForgeCardSmallShape)
                     .background(ForgeAmberContainer)
-                    .border(1.dp, ForgeAmberBorder, RoundedCornerShape(12.dp))
+                    .border(1.dp, ForgeAmberBorder, ForgeCardSmallShape)
                     .clickable(onClick = onRequestStoragePermission)
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.WarningAmber, null, tint = ForgeAmber, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(9.dp))
-                Text("Grant All Files access to scan & launch games smoothly", color = Color(0xFFFDE68A), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("Grant All Files access to scan & launch games smoothly", color = Color(0xFFE4E4EE), fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = ForgeAmber, modifier = Modifier.size(18.dp))
             }
         }
@@ -299,9 +315,9 @@ fun LibraryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(ForgeButtonShape)
                     .background(SurfaceContainer)
-                    .border(1.dp, M3OutlineVariant, RoundedCornerShape(10.dp))
+                    .border(1.dp, M3OutlineVariant, ForgeButtonShape)
                     .padding(horizontal = 11.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -346,9 +362,9 @@ fun LibraryScreen(
             Row(
                 modifier = Modifier
                     .height(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(ForgeButtonShape)
                     .background(SurfaceContainer)
-                    .border(1.dp, M3OutlineVariant, RoundedCornerShape(10.dp))
+                    .border(1.dp, M3OutlineVariant, ForgeButtonShape)
                     .clickable(onClick = onToggleSort)
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -365,9 +381,9 @@ fun LibraryScreen(
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
                     .height(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(ForgeCardSmallShape)
                     .background(SurfaceContainer)
-                    .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                    .border(1.dp, ForgeSubtleBevelBrush, ForgeCardSmallShape)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -428,7 +444,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { showImportSheet = false },
             containerColor = SurfaceContainerLow,
-            shape = RoundedCornerShape(20.dp),
+            shape = ForgeDialogShape,
             title = { Text("Import Game", color = M3OnSurface, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -457,7 +473,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = onDismissScanSelection,
             containerColor = SurfaceContainerLow,
-            shape = RoundedCornerShape(20.dp),
+            shape = ForgeDialogShape,
             title = {
                 Column {
                     Text("Detected Games (${detectedList.size})", color = M3OnSurface, fontWeight = FontWeight.Bold)
@@ -474,9 +490,9 @@ fun LibraryScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(ForgeCardSmallShape)
                                 .background(SurfaceContainer)
-                                .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                                .border(1.dp, ForgeSubtleBevelBrush, ForgeCardSmallShape)
                                 .clickable { selectedMap[det.rootDir.absolutePath] = !checked }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -501,7 +517,7 @@ fun LibraryScreen(
                     enabled = chosen.isNotEmpty(),
                     onClick = { onConfirmScanSelection(chosen) },
                     colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = ForgeButtonShape
                 ) { Text("Add (${chosen.size})", fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = onDismissScanSelection) { Text("Cancel", color = M3OnSurfaceVariant) } }
@@ -516,7 +532,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = onDismissManualPick,
             containerColor = SurfaceContainerLow,
-            shape = RoundedCornerShape(20.dp),
+            shape = ForgeDialogShape,
             title = { Text("Add Game", color = M3OnSurface, fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -524,9 +540,9 @@ fun LibraryScreen(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(ForgeCardSmallShape)
                                 .background(SurfaceContainer)
-                                .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                                .border(1.dp, ForgeSubtleBevelBrush, ForgeCardSmallShape)
                                 .clickable { onPickCustomIcon { iconPath = it } },
                             contentAlignment = Alignment.Center
                         ) {
@@ -551,9 +567,9 @@ fun LibraryScreen(
                             val active = selectedEngine == eng
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(ForgeChipShape)
                                     .background(if (active) M3Primary else SurfaceContainer)
-                                    .border(1.dp, if (active) M3Primary else M3OutlineVariant, RoundedCornerShape(8.dp))
+                                    .border(1.dp, if (active) M3Primary else M3OutlineVariant, ForgeChipShape)
                                     .clickable { selectedEngine = eng }
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
@@ -568,7 +584,7 @@ fun LibraryScreen(
                     enabled = titleText.trim().isNotEmpty(),
                     onClick = { onConfirmManualPick(titleText.trim(), pick.rootPath, pick.entryFile, selectedEngine, iconPath) },
                     colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = ForgeButtonShape
                 ) { Text("Add Game", fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = onDismissManualPick) { Text("Cancel", color = M3OnSurfaceVariant) } }
@@ -579,7 +595,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { actionMenuGame = null },
             containerColor = SurfaceContainerLow,
-            shape = RoundedCornerShape(20.dp),
+            shape = ForgeDialogShape,
             title = {
                 Column {
                     Text(target.title, color = M3OnSurface, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -632,7 +648,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { editGameTarget = null },
             containerColor = SurfaceContainerLow,
-            shape = RoundedCornerShape(20.dp),
+            shape = ForgeDialogShape,
             title = { Text("Edit Game", color = M3OnSurface, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -640,9 +656,9 @@ fun LibraryScreen(
                         Box(
                             modifier = Modifier
                                 .size(62.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(ForgeCardShape)
                                 .background(SurfaceContainer)
-                                .border(1.dp, M3OutlineVariant, RoundedCornerShape(14.dp))
+                                .border(1.dp, ForgeSubtleBevelBrush, ForgeCardShape)
                                 .clickable { onPickCustomIcon { editIconPath = it } },
                             contentAlignment = Alignment.Center
                         ) {
@@ -674,9 +690,9 @@ fun LibraryScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(ForgeCardSmallShape)
                             .background(SurfaceContainer)
-                            .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                            .border(1.dp, ForgeSubtleBevelBrush, ForgeCardSmallShape)
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -697,7 +713,7 @@ fun LibraryScreen(
                         editGameTarget = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = ForgeButtonShape
                 ) { Text("Save", fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { editGameTarget = null }) { Text("Cancel", color = M3OnSurfaceVariant) } }
@@ -719,7 +735,7 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { pluginsGameTarget = null },
             containerColor = SurfaceContainerLow,
-            shape = RoundedCornerShape(20.dp),
+            shape = ForgeDialogShape,
             title = {
                 Column {
                     Text("RPG Maker Plugins", color = M3OnSurface, fontWeight = FontWeight.Bold)
@@ -740,9 +756,9 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(ForgeButtonShape)
                                     .background(SurfaceContainer)
-                                    .border(1.dp, M3OutlineVariant, RoundedCornerShape(10.dp))
+                                    .border(1.dp, M3OutlineVariant, ForgeButtonShape)
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -776,7 +792,7 @@ fun LibraryScreen(
                             pluginsGameTarget = null
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = ForgeButtonShape
                     ) { Text("Save", fontWeight = FontWeight.Bold) }
                 }
             },
@@ -791,13 +807,13 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { deleteGameTarget = null },
             containerColor = SurfaceContainerLow,
-            shape = RoundedCornerShape(20.dp),
+            shape = ForgeDialogShape,
             title = { Text("Remove \"${target.title}\"?", color = M3OnSurface, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("You can remove this entry from RPGForge only, or permanently delete its storage folder.", color = M3OnSurfaceVariant, fontSize = 12.5.sp)
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(SurfaceContainer).clickable { alsoDeleteFiles = !alsoDeleteFiles }.padding(8.dp),
+                        modifier = Modifier.fillMaxWidth().clip(ForgeButtonShape).background(SurfaceContainer).clickable { alsoDeleteFiles = !alsoDeleteFiles }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(checked = alsoDeleteFiles, onCheckedChange = { alsoDeleteFiles = it }, colors = CheckboxDefaults.colors(checkedColor = M3Error, checkmarkColor = Color.White))
@@ -815,7 +831,7 @@ fun LibraryScreen(
                         containerColor = if (alsoDeleteFiles) M3Error else M3Primary,
                         contentColor = if (alsoDeleteFiles) Color.White else M3OnPrimary
                     ),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = ForgeButtonShape
                 ) { Text(if (alsoDeleteFiles) "Delete Files" else "Remove", fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { deleteGameTarget = null }) { Text("Cancel", color = M3OnSurfaceVariant) } }
@@ -836,9 +852,9 @@ private fun GameHubActionTile(
     Box(
         modifier = modifier
             .height(74.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(SurfaceContainer)
-            .border(1.dp, M3OutlineVariant, RoundedCornerShape(16.dp))
+            .clip(ForgeCardShape)
+            .background(ForgeFacetCardBrush)
+            .border(1.dp, ForgeBevelBorderBrush, ForgeCardShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 10.dp)
     ) {
@@ -846,17 +862,31 @@ private fun GameHubActionTile(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (badgeReady) ForgeEmerald.copy(alpha = 0.18f) else SurfaceContainerHigh)
+                    .clip(ForgeMicroCutShape)
+                    .background(if (badgeReady) Color.White else SurfaceContainerHigh)
                     .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
-                Text(badge, color = if (badgeReady) ForgeEmerald else M3OnSurfaceVariant, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    badge,
+                    color = if (badgeReady) M3OnPrimary else M3OnSurfaceVariant,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
         Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(23.dp))
+            Icon(icon, contentDescription = label, tint = iconTint, modifier = Modifier.size(22.dp))
             Spacer(Modifier.height(6.dp))
-            Text(label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                label.uppercase(),
+                color = Color.White,
+                fontFamily = JetBrainsMonoFamily,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.7.sp,
+                maxLines = 1
+            )
         }
     }
 }
@@ -866,9 +896,9 @@ private fun SmallPillIconButton(icon: ImageVector, active: Boolean, onClick: () 
     Box(
         modifier = Modifier
             .size(32.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(ForgeButtonShape)
             .background(if (active) SurfaceContainerHigh else SurfaceContainer)
-            .border(1.dp, if (active) ForgeAccent else M3OutlineVariant, RoundedCornerShape(10.dp))
+            .border(1.dp, if (active) ForgeActiveBevelBrush else ForgeSubtleBevelBrush, ForgeButtonShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -889,7 +919,7 @@ private fun GameHubGrid5Card(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ForgeCardSmallShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -898,9 +928,9 @@ private fun GameHubGrid5Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(colors = listOf(badgeBg, Color(0xFF14161D))))
-                .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                .clip(ForgeCardSmallShape)
+                .background(Brush.linearGradient(colors = listOf(badgeBg, Color(0xFF0A0A10))))
+                .border(1.dp, ForgeSubtleBevelBrush, ForgeCardSmallShape)
         ) {
             val coverFile = game.coverImagePath?.let { File(it) }?.takeIf { it.isFile }
             if (coverFile != null) {
@@ -932,7 +962,7 @@ private fun GameHubGrid5Card(
                     .align(Alignment.TopEnd)
                     .padding(4.dp)
                     .size(6.dp)
-                    .clip(CircleShape)
+                    .clip(ForgeDiamondShape)
                     .background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.45f))
             )
 
@@ -940,8 +970,8 @@ private fun GameHubGrid5Card(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(3.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(Color(0xCC0A0C12))
+                    .clip(ForgeMicroCutShape)
+                    .background(Color(0xDD060609))
                     .padding(2.dp)
             ) {
                 EngineHybridBadgeIcon(engineType = game.engineType, size = 13.dp)
@@ -979,9 +1009,9 @@ private fun GameHubCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(ForgeCardShape)
             .background(SurfaceContainerLow)
-            .border(1.dp, M3OutlineVariant, RoundedCornerShape(16.dp))
+            .border(1.dp, ForgeSubtleBevelBrush, ForgeCardShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(if (compact) 6.dp else 7.dp)
     ) {
@@ -989,8 +1019,8 @@ private fun GameHubCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(if (compact) 1.15f else 1.48f)
-                .clip(RoundedCornerShape(11.dp))
-                .background(Brush.linearGradient(colors = listOf(badgeBg, Color(0xFF14161D))))
+                .clip(ForgeCardSmallShape)
+                .background(Brush.linearGradient(colors = listOf(badgeBg, Color(0xFF0A0A10))))
         ) {
             val coverFile = game.coverImagePath?.let { File(it) }?.takeIf { it.isFile }
             if (coverFile != null) {
@@ -1004,7 +1034,7 @@ private fun GameHubCard(
             }
 
             Box(
-                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(24.dp).clip(CircleShape).background(Color(0x990A0B0E)).clickable(onClick = onMenuClick),
+                modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(24.dp).clip(ForgeDiamondShape).background(Color(0x990A0B0E)).clickable(onClick = onMenuClick),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Rounded.MoreVert, "Options", tint = Color.White, modifier = Modifier.size(14.dp))
@@ -1040,7 +1070,7 @@ private fun GameHubCard(
                 modifier = Modifier.weight(1f)
             )
             Box(
-                modifier = Modifier.size(6.dp).clip(CircleShape)
+                modifier = Modifier.size(6.dp).clip(ForgeDiamondShape)
                     .background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.35f))
             )
         }
@@ -1053,14 +1083,14 @@ private fun GameHubListRow(game: GameEntry, moduleInstalled: Boolean, onClick: (
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(ForgeCardShape)
             .background(SurfaceContainerLow)
-            .border(1.dp, M3OutlineVariant, RoundedCornerShape(14.dp))
+            .border(1.dp, ForgeSubtleBevelBrush, ForgeCardShape)
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.size(54.dp).clip(RoundedCornerShape(11.dp)).background(badgeBg), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(54.dp).clip(ForgeCardSmallShape).background(badgeBg), contentAlignment = Alignment.Center) {
             val coverFile = game.coverImagePath?.let { File(it) }?.takeIf { it.isFile }
             if (coverFile != null) {
                 AsyncImage(model = coverFile, contentDescription = game.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -1077,10 +1107,10 @@ private fun GameHubListRow(game: GameEntry, moduleInstalled: Boolean, onClick: (
                 Spacer(Modifier.width(6.dp))
                 Text(game.engineType.displayName, color = M3OnSurfaceVariant, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(6.dp))
-                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.4f)))
+                Box(modifier = Modifier.size(6.dp).clip(ForgeDiamondShape).background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.4f)))
             }
         }
-        Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onMenuClick), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(34.dp).clip(ForgeButtonShape).clickable(onClick = onMenuClick), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.MoreVert, "Menu", tint = M3OnSurfaceVariant, modifier = Modifier.size(18.dp))
         }
     }
@@ -1092,9 +1122,9 @@ private fun EmptyLibraryState(hasAnyGames: Boolean, onScanFolder: () -> Unit, on
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(ForgeDialogShape)
                 .background(SurfaceContainerLow)
-                .border(1.dp, M3OutlineVariant, RoundedCornerShape(20.dp))
+                .border(1.dp, M3OutlineVariant, ForgeDialogShape)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -1115,9 +1145,9 @@ private fun EmptyLibraryState(hasAnyGames: Boolean, onScanFolder: () -> Unit, on
                     Button(
                         onClick = onScanFolder,
                         colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = ForgeCardSmallShape
                     ) { Text("Auto-Scan", fontWeight = FontWeight.Bold) }
-                    OutlinedButton(onClick = onImportGame, shape = RoundedCornerShape(12.dp)) { Text("Import", color = Color.White) }
+                    OutlinedButton(onClick = onImportGame, shape = ForgeCardSmallShape) { Text("Import", color = Color.White) }
                 }
             }
         }
@@ -1129,9 +1159,9 @@ private fun ImportOptionRow(icon: ImageVector, title: String, subtitle: String, 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(ForgeCardSmallShape)
             .background(SurfaceContainer)
-            .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+            .border(1.dp, ForgeSubtleBevelBrush, ForgeCardSmallShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

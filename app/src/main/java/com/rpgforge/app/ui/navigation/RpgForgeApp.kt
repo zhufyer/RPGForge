@@ -27,8 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
+import com.rpgforge.app.ui.theme.ForgeButtonShape
+import com.rpgforge.app.ui.theme.ForgeCardSmallShape
+import com.rpgforge.app.ui.theme.ForgeDialogShape
+import com.rpgforge.app.ui.theme.ForgeDiamondShape
+import com.rpgforge.app.ui.theme.ForgeSharpRect
+import com.rpgforge.app.ui.theme.JetBrainsMonoFamily
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -395,9 +400,9 @@ fun RpgForgeApp(
                 }
             }
 
-            HorizontalDivider(color = M3OutlineVariant, thickness = 1.dp)
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ForgeBevelBorderBrush))
             Row(
-                modifier = Modifier.fillMaxWidth().height(60.dp).background(SurfaceContainerLowest).padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxWidth().height(62.dp).background(SurfaceContainerLowest).padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -406,19 +411,33 @@ fun RpgForgeApp(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { activeTab = tab }
-                            .padding(vertical = 6.dp),
+                            .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { activeTab = tab },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(2.5.dp)
+                                .clip(ForgeSharpRect)
+                                .background(if (selected) Color.White else Color.Transparent)
+                        )
+                        Spacer(Modifier.height(7.dp))
                         Box {
-                            Icon(tab.icon, tab.label, tint = if (selected) Color.White else M3OnSurfaceVariant, modifier = Modifier.size(23.dp))
+                            Icon(tab.icon, tab.label, tint = if (selected) Color.White else M3OnSurfaceVariant, modifier = Modifier.size(22.dp))
                             if (tab == RootTab.MODULES && installedModulesCount > 0) {
-                                Box(modifier = Modifier.align(Alignment.TopEnd).size(7.dp).clip(CircleShape).background(ForgeEmerald))
+                                Box(modifier = Modifier.align(Alignment.TopEnd).size(6.dp).clip(ForgeDiamondShape).background(Color.White))
                             }
                         }
                         Spacer(Modifier.height(3.dp))
-                        Text(tab.label, color = if (selected) Color.White else M3OnSurfaceVariant, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        Text(
+                            tab.label.uppercase(),
+                            color = if (selected) Color.White else M3OnSurfaceVariant,
+                            fontFamily = JetBrainsMonoFamily,
+                            fontSize = 9.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            letterSpacing = 0.8.sp
+                        )
                     }
                 }
             }
@@ -511,7 +530,7 @@ fun RpgForgeApp(
             AlertDialog(
                 onDismissRequest = { renpyCrashReport = null },
                 containerColor = SurfaceContainerLow,
-                shape = RoundedCornerShape(20.dp),
+                shape = ForgeDialogShape,
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -543,9 +562,9 @@ fun RpgForgeApp(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(ForgeCardSmallShape)
                                 .background(ForgeAmberContainer)
-                                .border(1.dp, ForgeAmberBorder, RoundedCornerShape(12.dp))
+                                .border(1.dp, ForgeAmberBorder, ForgeCardSmallShape)
                                 .padding(horizontal = 12.dp, vertical = 9.dp)
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -557,7 +576,7 @@ fun RpgForgeApp(
                                 )
                                 Text(
                                     report.likelyReason,
-                                    color = Color(0xFFFEF3C7),
+                                    color = Color(0xFFE4E4EE),
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp
                                 )
@@ -568,9 +587,9 @@ fun RpgForgeApp(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 120.dp, max = 280.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(ForgeCardSmallShape)
                                 .background(SurfaceContainer)
-                                .border(1.dp, M3OutlineVariant, RoundedCornerShape(12.dp))
+                                .border(1.dp, M3OutlineVariant, ForgeCardSmallShape)
                                 .padding(10.dp)
                                 .verticalScroll(rememberScrollState())
                         ) {
@@ -595,7 +614,7 @@ fun RpgForgeApp(
                                     statusBanner = "Crash log copied to clipboard"
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = ForgeButtonShape
                             ) {
                                 Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
@@ -627,7 +646,7 @@ fun RpgForgeApp(
                                 },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = ForgeButtonShape
                             ) {
                                 Icon(Icons.Rounded.SwapHoriz, null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
