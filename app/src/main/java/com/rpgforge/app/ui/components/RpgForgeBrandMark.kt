@@ -139,7 +139,7 @@ fun RpgForgeSplashOverlay(onFinished: () -> Unit) {
                 .alpha(glowAlpha.value)
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(ForgeAccent.copy(alpha = 0.45f), ForgeAccentBlue.copy(alpha = 0.22f), Color.Transparent)
+                        colors = listOf(Color.White.copy(alpha = 0.24f), Color(0xFF9A9AA8).copy(alpha = 0.12f), Color.Transparent)
                     )
                 )
         )

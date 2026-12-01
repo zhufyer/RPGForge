@@ -1,4 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:gravity="fill"
-    android:src="@drawable/ic_launcher_fg_art" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="15"
+        android:translateY="15"
+        android:scaleX="0.15234375"
+        android:scaleY="0.15234375">
+        <!-- Subtle Outer Guide Hexagon -->
+        <path
+            android:fillColor="#FF0E0E14"
+            android:strokeColor="#24FFFFFF"
+            android:strokeWidth="2"
+            android:pathData="M256,48 L436,152 L436,360 L256,464 L76,360 L76,152 Z" />
+
+        <!-- Deep Offset Cast Shadow -->
+        <path
+            android:fillColor="#C7000000"
+            android:pathData="M256,96 L408,184 L408,360 L256,448 L104,360 L104,184 Z" />
+
+        <!-- 3-Plane Architectural Isometric Cube-Hexagon -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M256,80 L406,166 L256,253 L106,166 Z" />
+        <path
+            android:fillColor="#FFA6A6B4"
+            android:pathData="M106,166 L256,253 L256,426 L106,340 Z" />
+        <path
+            android:fillColor="#FF4A4A56"
+            android:pathData="M406,166 L256,253 L256,426 L406,340 Z" />
+
+        <!-- Razor Specular Top Edge Highlight -->
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M106,166 L256,80 L406,166" />
+
+        <!-- Recessed Deep Obsidian Inner Hexagon -->
+        <path
+            android:fillColor="#FF09090E"
+            android:pathData="M256,124 L368,189 L368,319 L256,384 L144,319 L144,189 Z" />
+        <path
+            android:strokeColor="#4DFFFFFF"
+            android:strokeWidth="2.2"
+            android:strokeLineJoin="round"
+            android:pathData="M144,319 L144,189 L256,124 L368,189" />
+        <path
+            android:strokeColor="#14FFFFFF"
+            android:strokeWidth="1.5"
+            android:strokeLineJoin="round"
+            android:pathData="M368,189 L368,319 L256,384 L144,319" />
+
+        <!-- Sculpted Precision Forged Longsword -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M256,144 L226,272 L256,286 Z" />
+        <path
+            android:fillColor="#FF8E8E9C"
+            android:pathData="M256,144 L286,272 L256,286 Z" />
+        <path
+            android:strokeColor="#9909090D"
+            android:strokeWidth="2.5"
+            android:pathData="M256,176 L256,274" />
+
+        <!-- Winged Crossguard -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M188,274 L256,294 L324,274 L310,300 L256,316 L202,300 Z" />
+        <path
+            android:fillColor="#FF9A9AA8"
+            android:pathData="M256,294 L324,274 L310,300 L256,316 Z" />
+
+        <!-- Grip & Diamond Pommel -->
+        <path
+            android:fillColor="#FFD4D4DE"
+            android:pathData="M250,310 H262 A4,4 0 0,1 266,314 V338 A4,4 0 0,1 262,342 H250 A4,4 0 0,1 246,338 V314 A4,4 0 0,1 250,310 Z" />
+        <path
+            android:fillColor="#FF8C8C9A"
+            android:pathData="M256,310 H264 A2,2 0 0,1 266,312 V340 A2,2 0 0,1 264,342 H256 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M256,338 L272,354 L256,370 L240,354 Z" />
+        <path
+            android:fillColor="#FFA2A2B0"
+            android:pathData="M256,338 L272,354 L256,370 Z" />
+    </group>
+</vector>
