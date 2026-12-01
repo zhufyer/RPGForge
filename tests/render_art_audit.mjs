@@ -130,7 +130,7 @@ const html = `<!DOCTYPE html>
         <div class="gitem"><div class="gicon" style="background:linear-gradient(135deg,#992020,#e5493a);color:#fff;">&#x1F34E;</div><div class="gtitle">Daily Lives of My Cousin</div></div>
         <div class="gitem"><div class="gicon" style="background:linear-gradient(135deg,#f6c86e,#201815);color:#000;">&#x1F408;</div><div class="gtitle">Forbidden Warmth</div></div>
         <div class="gitem"><div class="gicon" style="background:linear-gradient(135deg,#2d7a47,#72c962);color:#fff;">&#x1F3DD;</div><div class="gtitle">Let's Go! My Harem Farm</div></div>
-        <div class="gitem"><div class="gicon" style="background:linear-gradient(135deg,#c96ea8,#56347a);color:#fff;">&#x1F9DA;</div><div class="gtitle">Lost Lagoon</div></div>
+        <div class="gitem"><div class="gicon" style="background:linear-gradient(135deg,#c96ea8,#56347a);color:#fff;">&#x1F9DA;</div><div class="gtitle">Example Game</div></div>
         <div class="gitem"><div class="gicon empty"></div><div class="gtitle">Untitled MV Project</div></div>
       </div>
       <div class="nav">
