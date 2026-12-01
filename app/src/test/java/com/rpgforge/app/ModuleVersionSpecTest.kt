@@ -386,6 +386,54 @@ class ModuleVersionSpecTest {
         assertEquals(patched, upgraded)
     }
 
+    @Test
+    fun gameDetectorHandlesHtmlLessRpgMakerExeAndOtherEngines() {
+        val base = java.nio.file.Files.createTempDirectory("rf_detect_test").toFile()
+        try {
+            // 1. HTML-less RPG Maker MZ folder (no index.html, only Game.exe + js/rmmz_core.js + data/System.json)
+            val mzNoHtml = File(base, "MzNoHtml").apply { mkdirs() }
+            File(mzNoHtml, "js").apply { mkdirs() }.let { File(it, "rmmz_core.js").writeText("// mz") }
+            File(mzNoHtml, "data").apply { mkdirs() }.let { File(it, "System.json").writeText("""{"gameTitle":"Test MZ"}""") }
+            val mzExe = File(mzNoHtml, "Game.exe").apply { writeBytes(ByteArray(2048)) }
+            val mzHint = com.rpgforge.app.core.detector.GameDetector.fastFingerprint(mzNoHtml)
+            assertEquals(com.rpgforge.app.core.model.EngineType.RMMZ, mzHint?.engineType)
+            assertEquals(
+                com.rpgforge.app.core.model.EngineType.RMMZ,
+                com.rpgforge.app.core.detector.GameDetector.detectFromEntryFile(mzExe)?.engineType
+            )
+
+            // 2. Single-.exe packed RGSS3 (VX Ace) with renamed archive & PE marker
+            val vxaDir = File(base, "VxaPacked").apply { mkdirs() }
+            val vxaExe = File(vxaDir, "MyRpg.exe").apply {
+                val payload = ByteArray(70_000)
+                val sig = "RGSS301.dll\u0000Enterbrain".toByteArray(Charsets.US_ASCII)
+                System.arraycopy(sig, 0, payload, 1024, sig.size)
+                writeBytes(payload)
+            }
+            val vxaHint = com.rpgforge.app.core.detector.GameDetector.fastFingerprint(vxaDir)
+            assertEquals(com.rpgforge.app.core.model.EngineType.RMVXA, vxaHint?.engineType)
+            assertEquals(
+                com.rpgforge.app.core.model.EngineType.RMVXA,
+                com.rpgforge.app.core.detector.GameDetector.detectFromEntryFile(vxaExe)?.engineType
+            )
+
+            // 3. package.nw ZIP archive (HTML-less folder with package.nw)
+            val pkgDir = File(base, "MvPackageNw").apply { mkdirs() }
+            val pkgFile = File(pkgDir, "package.nw")
+            java.util.zip.ZipOutputStream(pkgFile.outputStream()).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("js/rpg_core.js"))
+                zos.write("// mv".toByteArray())
+                zos.closeEntry()
+            }
+            assertEquals(
+                com.rpgforge.app.core.model.EngineType.RMMV,
+                com.rpgforge.app.core.detector.GameDetector.fastFingerprint(pkgDir)?.engineType
+            )
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
     private fun buildSyntheticPck(formatVersion: Int, major: Int, minor: Int, patch: Int): ByteArray {
         val buf = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
         buf.put('G'.code.toByte()).put('D'.code.toByte()).put('P'.code.toByte()).put('C'.code.toByte())

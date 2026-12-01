@@ -387,12 +387,12 @@ object NativeGameOverlayHelper {
             })
         }
 
-        panel.addView(rail, LinearLayout.LayoutParams(dp(activity, 148), ViewGroup.LayoutParams.MATCH_PARENT))
+        panel.addView(rail, LinearLayout.LayoutParams(dp(activity, 134), ViewGroup.LayoutParams.MATCH_PARENT))
         panel.addView(detailPane, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
 
         val dm = activity.resources.displayMetrics
-        val panelW = (dm.widthPixels * 0.68f).toInt().coerceIn(dp(activity, 380), dp(activity, 540))
-        val panelH = (dm.heightPixels * 0.90f).toInt()
+        val panelW = (dm.widthPixels * 0.80f).toInt().coerceIn(dp(activity, 380), dp(activity, 640))
+        val panelH = (dm.heightPixels * 0.92f).toInt()
 
         backdrop.addView(
             panel,

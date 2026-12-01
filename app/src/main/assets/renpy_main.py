@@ -407,22 +407,99 @@ def _primitive_entry(scope, path, v):
     return None
 
 
+_RPGFORGE_PREV_VARS = {}
+
+_INTERNAL_NAMED_STORES = set([
+    "store", "store.renpy", "store.config", "store.gui", "store.style",
+    "store.build", "store.theme", "store.audio", "store.layeredimage",
+    "store.textshader", "store.preferences", "store.layout", "store.ui",
+    "store.im", "store.anim", "store.achievement", "store.iap",
+    "store.updater", "store.director", "store.bubble", "store.accessibility",
+    "store.gl2", "store.shader", "store.tts", "store.voice", "store.music",
+])
+
+
 def _is_inspectable_game_object(v):
-    if v is None or isinstance(v, (bool, int, float, list, tuple, set, dict)):
+    if v is None or isinstance(v, (bool, int, float, list, tuple, set, frozenset, dict, bytes, bytearray)):
         return False
     if _is_str_type(v):
         return False
     if callable(v) or isinstance(v, type):
         return False
     mod = getattr(type(v), "__module__", "") or ""
-    if mod.startswith("renpy.") or mod in ("builtins", "__builtin__", "types", "sys", "os", "re"):
-        # Allow renpy.revertable.RevertableObject subclasses created by games
-        if not (mod.startswith("renpy.revertable") or mod == "store" or mod.startswith("store.")):
-            return False
-    return hasattr(v, "__dict__") and isinstance(getattr(v, "__dict__", None), dict)
+    tname = getattr(type(v), "__name__", "") or ""
+    if tname in ("module", "function", "builtin_function_or_method", "method", "Screen", "Displayable", "Transform", "ATLTransform", "Style", "Font", "Color"):
+        return False
+    if mod in ("builtins", "__builtin__", "types", "sys", "os", "re", "io", "threading", "logging", "functools", "itertools", "collections"):
+        return False
+    if mod.startswith("renpy.") and not (
+        mod.startswith("renpy.revertable")
+        or mod.startswith("renpy.store")
+        or mod == "renpy.object"
+        or mod == "renpy.character"
+    ):
+        return False
+    if hasattr(v, "__dict__") and isinstance(getattr(v, "__dict__", None), dict):
+        return True
+    if hasattr(type(v), "__slots__"):
+        return True
+    return False
 
 
-def _run_on_renpy_main(fn, timeout=2.5):
+def _extract_object_fields(v):
+    fields = {}
+    d = getattr(v, "__dict__", None)
+    if isinstance(d, dict):
+        for k, val in list(d.items()):
+            fields[k] = val
+    slots = getattr(type(v), "__slots__", None)
+    if slots:
+        if _is_str_type(slots):
+            slots = (slots,)
+        for s in slots:
+            if _is_str_type(s) and s not in fields:
+                try:
+                    fields[s] = getattr(v, s)
+                except Exception:
+                    pass
+    return fields
+
+
+def _wake_renpy_main_loop():
+    """Wake SDL / Ren'Py's main event loop immediately even when RPGForge overlay is on top."""
+    try:
+        import renpy.pygame as _pg  # @UnresolvedImport
+        _pg.event.post(_pg.event.Event(_pg.USEREVENT))
+        return
+    except Exception:
+        pass
+    try:
+        import pygame_sdl2 as _pg2  # @UnresolvedImport
+        _pg2.event.post(_pg2.event.Event(_pg2.USEREVENT))
+    except Exception:
+        pass
+
+
+def _trigger_renpy_redraw(renpy):
+    try:
+        iface = getattr(getattr(renpy, "game", None), "interface", None)
+        if iface is not None:
+            iface.restart_interaction = True
+            if hasattr(iface, "force_redraw"):
+                iface.force_redraw = True
+    except Exception:
+        pass
+    try:
+        renpy.exports.restart_interaction()
+    except Exception:
+        try:
+            renpy.restart_interaction()
+        except Exception:
+            pass
+    _wake_renpy_main_loop()
+
+
+def _run_on_renpy_main(fn, timeout=1.5):
     import threading
     try:
         import renpy  # @UnresolvedImport
@@ -430,7 +507,6 @@ def _run_on_renpy_main(fn, timeout=2.5):
         return fn()
 
     invoker = getattr(renpy, "invoke_in_main_thread", None)
-    # Only invoke_in_main_thread once interface is actually up and running
     iface = getattr(getattr(renpy, "game", None), "interface", None)
     if invoker is None or iface is None or not getattr(iface, "started", False):
         return fn()
@@ -448,14 +524,19 @@ def _run_on_renpy_main(fn, timeout=2.5):
 
     try:
         invoker(_wrapped)
+        _wake_renpy_main_loop()
         if done.wait(timeout):
             if box[1] is not None:
                 raise box[1]
             return box[0]
-    except Exception:
-        pass
+    except Exception as exc:
+        if done.is_set() and box[1] is not None:
+            raise exc
 
-    return fn()
+    # Fallback direct execution if SDL loop is paused by overlay focus
+    res = fn()
+    _trigger_renpy_redraw(renpy)
+    return res
 
 
 def _bridge_get_status():
@@ -566,18 +647,23 @@ def _bridge_run_action(action_name):
         if action_name == "console":
             renpy.config.console = True
             renpy.config.developer = True
+            opened = False
             try:
-                c = getattr(getattr(renpy, "console", None), "console", None)
-                if c is not None and hasattr(c, "enter"):
-                    c.enter()
-                else:
-                    renpy.run(renpy.store.ToggleScreen("_console"))
+                if hasattr(renpy, "show_screen"):
+                    renpy.show_screen("_console")
+                    opened = True
             except Exception:
+                pass
+            if not opened:
                 try:
-                    renpy.run(renpy.store.ToggleScreen("_console"))
+                    c = getattr(getattr(renpy, "console", None), "console", None)
+                    if c is not None and hasattr(c, "enter"):
+                        c.enter()
+                        opened = True
                 except Exception:
                     pass
-            return _msg("Console opened")
+            _trigger_renpy_redraw(renpy)
+            return _msg("Ren'Py Console opened" if opened else "Dev Console enabled (Shift+O)")
 
         if action_name == "toggle_developer":
             cur = bool(getattr(renpy.config, "developer", False))
@@ -616,73 +702,184 @@ def _bridge_run_action(action_name):
     return _run_on_renpy_main(_do)
 
 
-def _bridge_list_vars(scope="store", query=""):
+def _parse_var_path_tokens(path):
+    """Parse nested path like `player.stats['hp'][0]` into [('attr','player'), ('attr','stats'), ('key','hp'), ('idx',0)]."""
+    tokens = []
+    i = 0
+    n = len(path)
+    while i < n:
+        ch = path[i]
+        if ch == ".":
+            i += 1
+            continue
+        if ch == "[":
+            end = path.find("]", i + 1)
+            if end < 0:
+                break
+            inner = path[i + 1:end].strip()
+            if len(inner) >= 2 and ((inner[0] == "'" and inner[-1] == "'") or (inner[0] == '"' and inner[-1] == '"')):
+                tokens.append(("key", inner[1:-1]))
+            else:
+                try:
+                    tokens.append(("idx", int(inner)))
+                except Exception:
+                    tokens.append(("key", inner))
+            i = end + 1
+        else:
+            j = i
+            while j < n and path[j] not in ".[":
+                j += 1
+            seg = path[i:j]
+            if seg:
+                tokens.append(("attr", seg))
+            i = j
+    return tokens
+
+
+def _bridge_list_vars(scope="store", query="", type_filter="all"):
     import renpy  # @UnresolvedImport
 
     q = (query or "").strip().lower()
+    tf = (type_filter or "all").strip().lower()
     show_private = q.startswith("_")
     items = []
+    seen_containers = set()
+    budget = [6000]
+    named_stores_found = []
 
-    def _collect_container(sc, prefix, mapping):
+    def _matches_filters(entry):
+        if tf == "num" and entry["type"] not in ("int", "float"):
+            return False
+        if tf == "bool" and entry["type"] != "bool":
+            return False
+        if tf == "str" and entry["type"] != "str":
+            return False
+        if tf == "changed":
+            key = entry["scope"] + ":" + entry["path"]
+            prev = _RPGFORGE_PREV_VARS.get(key)
+            if prev is None or prev == repr(entry["value"]):
+                return False
+        if q:
+            val_s = str(entry["value"]).lower()
+            if q not in entry["path"].lower() and q not in val_s and q not in entry["scope"].lower():
+                return False
+        return True
+
+    def _walk_value(sc, full_path, v, depth):
+        if budget[0] <= 0:
+            return
+        entry = _primitive_entry(sc, full_path, v)
+        if entry is not None:
+            budget[0] -= 1
+            items.append(entry)
+            return
+        if depth >= 3:
+            return
+        vid = id(v)
+        if vid in seen_containers:
+            return
+
+        if isinstance(v, dict):
+            if len(v) == 0 or len(v) > 200:
+                return
+            seen_containers.add(vid)
+            for dk, dv in list(v.items()):
+                if budget[0] <= 0:
+                    break
+                if _is_str_type(dk):
+                    if not show_private and dk.startswith("_"):
+                        continue
+                    sub_path = "%s[%r]" % (full_path, dk)
+                elif _is_int_type(dk):
+                    sub_path = "%s[%d]" % (full_path, int(dk))
+                else:
+                    continue
+                _walk_value(sc, sub_path, dv, depth + 1)
+        elif isinstance(v, (list, tuple)):
+            if len(v) == 0 or len(v) > 32:
+                return
+            seen_containers.add(vid)
+            for idx, lv in enumerate(v):
+                if budget[0] <= 0:
+                    break
+                sub_path = "%s[%d]" % (full_path, idx)
+                _walk_value(sc, sub_path, lv, depth + 1)
+        elif _is_inspectable_game_object(v):
+            fields = _extract_object_fields(v)
+            if len(fields) == 0 or len(fields) > 120:
+                return
+            seen_containers.add(vid)
+            for ak, av in list(fields.items()):
+                if budget[0] <= 0:
+                    break
+                if not _is_str_type(ak):
+                    continue
+                if not show_private and ak.startswith("_"):
+                    continue
+                sub_path = "%s.%s" % (full_path, ak)
+                _walk_value(sc, sub_path, av, depth + 1)
+
+    def _collect_root_mapping(sc, mapping):
         if not isinstance(mapping, dict):
             return
-        count = 0
         for k, v in list(mapping.items()):
+            if budget[0] <= 0:
+                break
             if not _is_str_type(k):
                 continue
             if not show_private and k.startswith("_"):
                 continue
-            if sc == "store" and not prefix and k in _STORE_SKIP_NAMES:
+            if sc == "store" and k in _STORE_SKIP_NAMES:
                 continue
-            if sc == "persistent" and not prefix and any(k.startswith(p) for p in _PERSISTENT_SKIP_PREFIXES):
+            if sc == "persistent" and any(k.startswith(p) for p in _PERSISTENT_SKIP_PREFIXES):
                 continue
-            full_path = k if not prefix else (prefix + "." + k)
-            entry = _primitive_entry(sc, full_path, v)
-            if entry is not None:
-                if not q or q in full_path.lower():
-                    items.append(entry)
-                continue
+            _walk_value(sc, k, v, 0)
 
-            # 1 level deep into game dicts and game state objects (player.money, stats['love'], etc.)
-            if not prefix:
-                if isinstance(v, dict) and 0 < len(v) <= 80:
-                    for dk, dv in list(v.items()):
-                        if not _is_str_type(dk):
-                            continue
-                        if not show_private and dk.startswith("_"):
-                            continue
-                        dpath = "%s[%r]" % (k, dk)
-                        dentry = _primitive_entry(sc, dpath, dv)
-                        if dentry is not None and (not q or q in dpath.lower()):
-                            items.append(dentry)
-                elif _is_inspectable_game_object(v):
-                    obj_dict = getattr(v, "__dict__", {})
-                    if 0 < len(obj_dict) <= 80:
-                        for ak, av in list(obj_dict.items()):
-                            if not _is_str_type(ak) or (not show_private and ak.startswith("_")):
-                                continue
-                            apath = "%s.%s" % (k, ak)
-                            aentry = _primitive_entry(sc, apath, av)
-                            if aentry is not None and (not q or q in apath.lower()):
-                                items.append(aentry)
-            count += 1
-            if count > 4000:
-                break
+    store_dicts = getattr(getattr(renpy, "python", None), "store_dicts", None) or {}
 
     if scope in ("store", "all"):
-        st = getattr(renpy, "store", None)
-        if st is not None:
-            _collect_container("store", "", getattr(st, "__dict__", {}))
+        main_dict = store_dicts.get("store")
+        if not isinstance(main_dict, dict):
+            st = getattr(renpy, "store", None)
+            main_dict = getattr(st, "__dict__", {}) if st is not None else {}
+        _collect_root_mapping("store", main_dict)
+
+    if scope in ("named", "all", "store"):
+        # Include user-defined named stores (`init python in stats:`, `store.player`, etc.)
+        for sname, sdict in sorted(store_dicts.items()):
+            if not _is_str_type(sname) or not sname.startswith("store."):
+                continue
+            if sname in _INTERNAL_NAMED_STORES:
+                continue
+            sub_name = sname[6:]
+            if sub_name.startswith("_") or any(sub_name.startswith(p) for p in ("renpy.", "config.", "gui.", "style.", "build.")):
+                continue
+            if isinstance(sdict, dict) and len(sdict) > 0:
+                named_stores_found.append(sname)
+                if scope in ("named", "all"):
+                    _collect_root_mapping(sname, sdict)
 
     if scope in ("persistent", "all"):
         pers = getattr(getattr(renpy, "game", None), "persistent", None)
         if pers is not None:
-            _collect_container("persistent", "", getattr(pers, "__dict__", {}))
+            _collect_root_mapping("persistent", getattr(pers, "__dict__", {}))
+
+    # Update previous value snapshot for non-changed scans so user can detect modified vars
+    filtered = [it for it in items if _matches_filters(it)]
+    if tf != "changed":
+        for it in items:
+            _RPGFORGE_PREV_VARS[it["scope"] + ":" + it["path"]] = repr(it["value"])
 
     type_order = {"int": 0, "float": 1, "bool": 2, "str": 3}
-    items.sort(key=lambda x: (type_order.get(x["type"], 9), x["path"].lower()))
-    total = len(items)
-    return {"ok": True, "total": total, "items": items[:250]}
+    filtered.sort(key=lambda x: (type_order.get(x["type"], 9), 0 if x["scope"] == "store" else 1, x["path"].lower()))
+    total = len(filtered)
+    return {
+        "ok": True,
+        "total": total,
+        "scanned": len(items),
+        "named_stores": named_stores_found[:30],
+        "items": filtered[:300],
+    }
 
 
 def _bridge_set_var(scope, path, var_type, raw_value):
@@ -701,28 +898,53 @@ def _bridge_set_var(scope, path, var_type, raw_value):
         else:
             val = str(raw_value)
 
-        root = renpy.game.persistent if scope == "persistent" else renpy.store
+        store_dicts = getattr(getattr(renpy, "python", None), "store_dicts", None) or {}
+        tokens = _parse_var_path_tokens(path)
+        if not tokens:
+            return {"ok": False, "error": "Invalid variable path: " + str(path)}
 
-        # Handle dict path: container['key']
-        if "[" in path and path.endswith("]"):
-            base, rest = path.split("[", 1)
-            key_repr = rest[:-1]
-            if (key_repr.startswith("'") and key_repr.endswith("'")) or (
-                key_repr.startswith('"') and key_repr.endswith('"')
-            ):
-                key = key_repr[1:-1]
-            else:
-                key = key_repr
-            container = getattr(root, base)
-            container[key] = val
-        elif "." in path:
-            parts = path.split(".")
-            obj = root
-            for p in parts[:-1]:
-                obj = getattr(obj, p)
-            setattr(obj, parts[-1], val)
+        if scope == "persistent":
+            root = renpy.game.persistent
+            root_is_dict = False
+        elif scope.startswith("store.") and scope in store_dicts:
+            root = store_dicts[scope]
+            root_is_dict = True
         else:
-            setattr(root, path, val)
+            # Prefer real store_dict["store"] so mutation is visible to both Ren'Py eval & renpy.store
+            root = store_dicts.get("store")
+            root_is_dict = isinstance(root, dict)
+            if not root_is_dict:
+                root = renpy.store
+
+        cur = root
+        for idx, (kind, key) in enumerate(tokens[:-1]):
+            if idx == 0 and root_is_dict and kind == "attr":
+                cur = cur[key]
+            elif kind == "attr":
+                cur = cur[key] if isinstance(cur, dict) and key in cur else getattr(cur, key)
+            else:
+                cur = cur[key]
+
+        last_kind, last_key = tokens[-1]
+        if len(tokens) == 1 and root_is_dict and last_kind == "attr":
+            cur[last_key] = val
+            # Mirror on renpy.store module if top-level store
+            if scope == "store":
+                try:
+                    setattr(renpy.store, last_key, val)
+                except Exception:
+                    pass
+            verify_val = cur.get(last_key, val)
+        elif last_kind == "attr":
+            if isinstance(cur, dict):
+                cur[last_key] = val
+                verify_val = cur.get(last_key, val)
+            else:
+                setattr(cur, last_key, val)
+                verify_val = getattr(cur, last_key, val)
+        else:
+            cur[last_key] = val
+            verify_val = cur[last_key]
 
         if scope == "persistent":
             try:
@@ -730,12 +952,8 @@ def _bridge_set_var(scope, path, var_type, raw_value):
             except Exception:
                 pass
 
-        try:
-            renpy.restart_interaction()
-        except Exception:
-            pass
-
-        return {"ok": True, "path": path, "value": val}
+        _trigger_renpy_redraw(renpy)
+        return {"ok": True, "scope": scope, "path": path, "value": verify_val}
 
     return _run_on_renpy_main(_do)
 
@@ -744,21 +962,59 @@ def _bridge_exec_code(code):
     import renpy  # @UnresolvedImport
 
     def _do():
-        env = renpy.store.__dict__
+        import io as _io
+        store_dicts = getattr(getattr(renpy, "python", None), "store_dicts", None) or {}
+        base_env = store_dicts.get("store")
+        if not isinstance(base_env, dict):
+            base_env = renpy.store.__dict__
+        # Inject handy aliases temporarily if missing
+        helpers = {
+            "renpy": renpy,
+            "store": renpy.store,
+            "persistent": getattr(getattr(renpy, "game", None), "persistent", None),
+            "config": getattr(renpy, "config", None),
+            "stores": store_dicts,
+        }
+        added_keys = []
+        for hk, hv in helpers.items():
+            if hk not in base_env:
+                base_env[hk] = hv
+                added_keys.append(hk)
+
         src = (code or "").strip()
         if not src:
             return {"ok": False, "error": "Empty command"}
+
+        buf = _io.StringIO()
+        old_out, old_err = sys.stdout, sys.stderr
         try:
-            res = eval(src, env)
-            out = repr(res)
-        except SyntaxError:
-            exec(compile(src, "<rpgforge>", "exec"), env)
-            out = "Executed OK"
-        try:
-            renpy.restart_interaction()
+            sys.stdout = buf
+            sys.stderr = buf
+            try:
+                res = eval(src, base_env)
+                printed = buf.getvalue()
+                if printed and res is None:
+                    out = printed.rstrip()
+                elif printed:
+                    out = printed.rstrip() + "\n=> " + repr(res)
+                else:
+                    out = repr(res)
+            except SyntaxError:
+                exec(compile(src, "<rpgforge>", "exec"), base_env)
+                printed = buf.getvalue().rstrip()
+                out = printed if printed else "Executed OK"
         except Exception:
-            pass
-        return {"ok": True, "output": out[:500]}
+            printed = buf.getvalue().rstrip()
+            tb = traceback.format_exc()
+            err_text = (printed + "\n" + tb).strip() if printed else tb
+            return {"ok": False, "error": err_text[-2000:]}
+        finally:
+            sys.stdout, sys.stderr = old_out, old_err
+            for hk in added_keys:
+                base_env.pop(hk, None)
+
+        _trigger_renpy_redraw(renpy)
+        return {"ok": True, "output": out[:4000]}
 
     return _run_on_renpy_main(_do)
 
@@ -810,9 +1066,10 @@ def _start_rpgforge_bridge():
                     self._send_json(200, _bridge_get_status())
                 elif parsed.path == "/vars":
                     qs = parse_qs(parsed.query)
-                    scope = (qs.get("scope", ["store"])[0] or "store").strip()
+                    scope = (qs.get("scope", ["all"])[0] or "all").strip()
                     q = (qs.get("q", [""])[0] or "").strip()
-                    self._send_json(200, _bridge_list_vars(scope=scope, query=q))
+                    tf = (qs.get("type", ["all"])[0] or "all").strip()
+                    self._send_json(200, _bridge_list_vars(scope=scope, query=q, type_filter=tf))
                 else:
                     self._send_json(404, {"ok": False, "error": "Not found"})
             except Exception as e:

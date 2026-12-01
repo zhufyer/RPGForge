@@ -854,8 +854,11 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         }
 
     private fun buildRenpyDataEditorTab(container: LinearLayout) {
-        var currentScope = "store"
+        var activeSubTab = "vars" // "vars" | "console"
+        var currentScope = "all"  // "all" | "store" | "named" | "persistent"
+        var currentTypeFilter = "all" // "all" | "num" | "bool" | "str" | "changed"
         var currentQuery = ""
+        val consoleHistory = StringBuilder(">>> RPGForge Live Python Console ready.\nType any Python expression or statement (e.g. money = 9999, print(dir(store))).\n")
 
         // 1. Quick Cheat Toggles Row
         val quickScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -865,15 +868,16 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             "Skip Unseen" to "toggle_skip_unseen",
             "Unlock Rollback" to "unlock_rollback",
             "Quick Save" to "quick_save",
-            "Quick Load" to "quick_load"
+            "Quick Load" to "quick_load",
+            "Shift+O Console" to "console"
         ).forEach { (label, action) ->
             val chip = TextView(this).apply {
                 text = label
                 setTextColor(Color.parseColor("#E6F4FF"))
-                textSize = 11.5f
+                textSize = 11f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                setPadding(dp(11), dp(7), dp(11), dp(7))
-                background = roundedChipBg("#162636", "#2B5B78", 10f)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = roundedChipBg("#162636", "#2B5B78", 9f)
                 setOnClickListener { triggerRenpyAction(action, showToast = true) }
             }
             quickRow.addView(chip, LinearLayout.LayoutParams(
@@ -883,56 +887,57 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         quickScroll.addView(quickRow)
         container.addView(quickScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(10) })
+        ).apply { bottomMargin = dp(8) })
 
-        // 2. Live Python Command Runner
-        val cmdCard = LinearLayout(this).apply {
+        // 2. Primary Sub-Tab Switcher: Variables vs Interactive Console
+        val mainTabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val mainTabViews = mutableListOf<Pair<String, TextView>>()
+        val varsSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val consoleSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = roundedChipBg("#161F29", "#243140", 12f)
-            setPadding(dp(10), dp(9), dp(10), dp(9))
-        }
-        val cmdRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val cmdInput = EditText(this).apply {
-            hint = "Python cheat (e.g. money = 99999)"
-            setHintTextColor(Color.parseColor("#6E7C8D"))
-            setTextColor(Color.parseColor("#F1F5FA"))
-            textSize = 12f
-            isSingleLine = true
-            typeface = Typeface.MONOSPACE
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = roundedChipBg("#0F151D", "#253445", 8f)
-        }
-        val cmdOut = TextView(this).apply {
-            text = ""
-            setTextColor(Color.parseColor("#67E8F9"))
-            textSize = 11f
-            typeface = Typeface.MONOSPACE
             visibility = View.GONE
-            setPadding(dp(2), dp(6), dp(2), 0)
         }
-        val runBtn = TextView(this).apply {
-            text = "Run"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = roundedChipBg("#0E7AE2", "#2DB6FF", 8f)
+
+        fun updateMainTabStyles() {
+            mainTabViews.forEach { (id, tv) ->
+                val active = id == activeSubTab
+                tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#8C99A8"))
+                tv.background = roundedChipBg(
+                    if (active) "#0E7AE2" else "#141C25",
+                    if (active) "#38BDF8" else "#243140",
+                    9f
+                )
+            }
+            varsSection.visibility = if (activeSubTab == "vars") View.VISIBLE else View.GONE
+            consoleSection.visibility = if (activeSubTab == "console") View.VISIBLE else View.GONE
         }
-        cmdRow.addView(cmdInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-        cmdRow.addView(runBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        cmdCard.addView(cmdRow)
-        cmdCard.addView(cmdOut)
-        container.addView(cmdCard, LinearLayout.LayoutParams(
+
+        listOf("vars" to "Variables & Stores", "console" to "Python Console").forEach { (id, title) ->
+            val btn = TextView(this).apply {
+                text = title
+                textSize = 12f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener {
+                    activeSubTab = id
+                    updateMainTabStyles()
+                }
+            }
+            mainTabViews.add(id to btn)
+            mainTabRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        }
+        container.addView(mainTabRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
 
-        // 3. Scope Selector + Search Bar
+        // === VARIABLES SECTION ===
         val scopeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val scopeButtons = mutableListOf<Pair<String, TextView>>()
+        val typeScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val typeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val typeButtons = mutableListOf<Pair<String, TextView>>()
+
         val statusTv = TextView(this).apply {
             text = "Loading live Ren'Py variables..."
             setTextColor(Color.parseColor("#8C99A8"))
@@ -946,7 +951,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val searchInput = EditText(this).apply {
-            hint = "Search variable (money, love, day, hp...)"
+            hint = "Search name, store, or value..."
             setHintTextColor(Color.parseColor("#6E7C8D"))
             setTextColor(Color.parseColor("#F1F5FA"))
             textSize = 12f
@@ -955,7 +960,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             background = roundedChipBg("#121922", "#243140", 9f)
         }
         val refreshBtn = TextView(this).apply {
-            text = "Search"
+            text = "Refresh"
             setTextColor(Color.parseColor("#E6F4FF"))
             textSize = 11.5f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -968,14 +973,43 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 val active = sc == currentScope
                 tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#8C99A8"))
                 tv.background = roundedChipBg(
-                    if (active) "#0E7AE2" else "#151D27",
+                    if (active) "#0E64B5" else "#151D27",
                     if (active) "#38BDF8" else "#243140",
-                    9f
+                    8f
+                )
+            }
+        }
+
+        fun updateTypeStyles() {
+            typeButtons.forEach { (tf, tv) ->
+                val active = tf == currentTypeFilter
+                tv.setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#8C99A8"))
+                tv.background = roundedChipBg(
+                    if (active) "#1F3B52" else "#131A23",
+                    if (active) "#22D3EE" else "#243140",
+                    8f
                 )
             }
         }
 
         lateinit var loadVars: () -> Unit
+
+        fun applyVarEdit(scope: String, path: String, type: String, newVal: Any) {
+            val payload = JSONObject()
+                .put("scope", scope)
+                .put("path", path)
+                .put("type", type)
+                .put("value", newVal)
+            callRenpyBridge("POST", "/set_var", payload) { r ->
+                if (r?.optBoolean("ok", false) == true) {
+                    Toast.makeText(this, "Applied: $path = ${r.opt("value")}", Toast.LENGTH_SHORT).show()
+                    loadVars()
+                } else {
+                    val err = r?.optString("error").orEmpty().ifBlank { "Bridge failed to apply change" }
+                    Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
 
         fun showEditVarDialog(scope: String, path: String, type: String, curVal: String) {
             val input = EditText(this).apply {
@@ -988,40 +1022,28 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     else -> InputType.TYPE_CLASS_TEXT
                 }
             }
+            val displayLabel = if (scope == "store") path else "$scope.$path"
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Edit $path ($type)")
+                .setTitle("Edit $displayLabel ($type)")
                 .setView(input)
                 .setPositiveButton("Apply") { _, _ ->
-                    val newVal = input.text.toString()
-                    val payload = JSONObject()
-                        .put("scope", scope)
-                        .put("path", path)
-                        .put("type", type)
-                        .put("value", newVal)
-                    callRenpyBridge("POST", "/set_var", payload) { r ->
-                        if (r?.optBoolean("ok", false) == true) {
-                            Toast.makeText(this, "$path = ${r.opt("value")}", Toast.LENGTH_SHORT).show()
-                            loadVars()
-                        } else {
-                            Toast.makeText(this, r?.optString("error") ?: "Failed to update", Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                    applyVarEdit(scope, path, type, input.text.toString())
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
         }
 
-        fun renderVarRows(items: JSONArray, total: Int) {
+        fun renderVarRows(items: JSONArray, total: Int, scanned: Int, namedCount: Int) {
             listHost.removeAllViews()
             if (items.length() == 0) {
-                statusTv.text = if (currentQuery.isBlank()) {
-                    "No editable variables found in '$currentScope' yet (start/load a game first)."
-                } else {
-                    "No variables matching \"$currentQuery\" in '$currentScope'."
+                statusTv.text = when {
+                    currentTypeFilter == "changed" -> "No changed variables yet — play 1 step then tap Refresh."
+                    currentQuery.isBlank() -> "No variables in '$currentScope' ($scanned scanned, $namedCount named stores). Start/load a save then tap Refresh."
+                    else -> "No variables matching \"$currentQuery\" ($scanned scanned)."
                 }
                 return
             }
-            statusTv.text = "Showing ${items.length()} of $total live variables ($currentScope)"
+            statusTv.text = "Showing ${items.length()} / $total matching ($scanned total scanned · $namedCount named stores)"
 
             for (i in 0 until items.length()) {
                 val obj = items.optJSONObject(i) ?: continue
@@ -1037,6 +1059,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     setPadding(dp(10), dp(8), dp(10), dp(8))
                 }
 
+                // Header line: [TYPE] full.variable.path (wraps cleanly, never truncated!)
                 val topLine = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -1055,29 +1078,35 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     setPadding(dp(6), dp(2), dp(6), dp(2))
                     background = roundedChipBg("#0E151E", typeColor, 6f)
                 }
+                val displayPath = when {
+                    scope == "store" -> path
+                    scope == "persistent" -> "persistent.$path"
+                    else -> "$scope.$path"
+                }
                 val nameTv = TextView(this).apply {
-                    text = if (scope == "persistent") "persistent.$path" else path
+                    text = displayPath
                     setTextColor(Color.parseColor("#E6ECF4"))
-                    textSize = 12f
+                    textSize = 11.5f
                     typeface = Typeface.MONOSPACE
-                    setPadding(dp(7), 0, dp(6), 0)
+                    setPadding(dp(7), 0, dp(4), 0)
+                }
+                topLine.addView(badge)
+                topLine.addView(nameTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                rowCard.addView(topLine)
+
+                // Value + action buttons line
+                val bottomLine = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(6), 0, 0)
                 }
                 val valTv = TextView(this).apply {
-                    text = valStr
+                    text = "= $valStr"
                     setTextColor(Color.parseColor("#7DD3FC"))
                     textSize = 12f
                     typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 }
-                topLine.addView(badge)
-                topLine.addView(nameTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                topLine.addView(valTv)
-                rowCard.addView(topLine)
-
-                val btnRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.END
-                    setPadding(0, dp(6), 0, 0)
-                }
+                bottomLine.addView(valTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
 
                 fun addMiniBtn(label: String, fill: String, onClick: () -> Unit) {
                     val b = TextView(this).apply {
@@ -1089,9 +1118,9 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                         background = roundedChipBg(fill, "#2B3D50", 7f)
                         setOnClickListener { onClick() }
                     }
-                    btnRow.addView(b, LinearLayout.LayoutParams(
+                    bottomLine.addView(b, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { marginStart = dp(5) })
+                    ).apply { marginStart = dp(4) })
                 }
 
                 when (type) {
@@ -1099,34 +1128,25 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                         val curNum = valStr.toDoubleOrNull() ?: 0.0
                         addMiniBtn("+100", "#1A2C3B") {
                             val nextVal: Any = if (type == "int") (curNum.toLong() + 100L) else (curNum + 100.0)
-                            callRenpyBridge("POST", "/set_var", JSONObject()
-                                .put("scope", scope).put("path", path).put("type", type).put("value", nextVal)) {
-                                if (it?.optBoolean("ok", false) == true) loadVars()
-                            }
+                            applyVarEdit(scope, path, type, nextVal)
                         }
                         addMiniBtn("+1000", "#1A2C3B") {
                             val nextVal: Any = if (type == "int") (curNum.toLong() + 1000L) else (curNum + 1000.0)
-                            callRenpyBridge("POST", "/set_var", JSONObject()
-                                .put("scope", scope).put("path", path).put("type", type).put("value", nextVal)) {
-                                if (it?.optBoolean("ok", false) == true) loadVars()
-                            }
+                            applyVarEdit(scope, path, type, nextVal)
                         }
                         addMiniBtn("Edit", "#0E4C7A") { showEditVarDialog(scope, path, type, valStr) }
                     }
                     "bool" -> {
                         val curBool = rawVal == true || valStr.equals("true", ignoreCase = true)
                         addMiniBtn(if (curBool) "Set False" else "Set True", "#2B1E44") {
-                            callRenpyBridge("POST", "/set_var", JSONObject()
-                                .put("scope", scope).put("path", path).put("type", "bool").put("value", !curBool)) {
-                                if (it?.optBoolean("ok", false) == true) loadVars()
-                            }
+                            applyVarEdit(scope, path, "bool", !curBool)
                         }
                     }
                     else -> {
                         addMiniBtn("Edit", "#0E4C7A") { showEditVarDialog(scope, path, type, valStr) }
                     }
                 }
-                rowCard.addView(btnRow)
+                rowCard.addView(bottomLine)
                 listHost.addView(rowCard, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(6) })
@@ -1136,43 +1156,28 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         loadVars = {
             currentQuery = searchInput.text?.toString()?.trim().orEmpty()
             val encodedQ = runCatching { URLEncoder.encode(currentQuery, "UTF-8") }.getOrDefault("")
-            statusTv.text = "Reading live game memory..."
-            callRenpyBridge("GET", "/vars?scope=$currentScope&q=$encodedQ") { resp ->
+            statusTv.text = "Scanning live Ren'Py memory..."
+            callRenpyBridge("GET", "/vars?scope=$currentScope&type=$currentTypeFilter&q=$encodedQ") { resp ->
                 if (resp == null || !resp.optBoolean("ok", false)) {
                     listHost.removeAllViews()
                     statusTv.text = resp?.optString("error").orEmpty().ifBlank {
-                        "Bridge not ready yet — wait until game reaches main menu, then tap Search."
+                        "Bridge not ready yet — wait until game reaches main menu, then tap Refresh."
                     }
                 } else {
-                    renderVarRows(resp.optJSONArray("items") ?: JSONArray(), resp.optInt("total", 0))
+                    val items = resp.optJSONArray("items") ?: JSONArray()
+                    val named = resp.optJSONArray("named_stores")?.length() ?: 0
+                    renderVarRows(items, resp.optInt("total", items.length()), resp.optInt("scanned", items.length()), named)
                 }
             }
         }
 
-        runBtn.setOnClickListener {
-            val code = cmdInput.text?.toString()?.trim().orEmpty()
-            if (code.isBlank()) return@setOnClickListener
-            cmdOut.visibility = View.VISIBLE
-            cmdOut.text = "Running..."
-            callRenpyBridge("POST", "/exec", JSONObject().put("code", code)) { r ->
-                if (r?.optBoolean("ok", false) == true) {
-                    cmdOut.setTextColor(Color.parseColor("#67E8F9"))
-                    cmdOut.text = "✓ " + r.optString("output", "OK")
-                    loadVars()
-                } else {
-                    cmdOut.setTextColor(Color.parseColor("#FCA5A5"))
-                    cmdOut.text = "✕ " + (r?.optString("error").orEmpty().ifBlank { "Bridge unavailable" })
-                }
-            }
-        }
-
-        listOf("store" to "Game Vars", "persistent" to "Persistent", "all" to "All").forEach { (sc, title) ->
+        listOf("all" to "All", "store" to "Store", "named" to "Named", "persistent" to "Persist").forEach { (sc, title) ->
             val btn = TextView(this).apply {
                 text = title
-                textSize = 11.5f
+                textSize = 11f
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 gravity = Gravity.CENTER
-                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setPadding(dp(8), dp(6), dp(8), dp(6))
                 setOnClickListener {
                     currentScope = sc
                     updateScopeStyles()
@@ -1180,23 +1185,166 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 }
             }
             scopeButtons.add(sc to btn)
-            scopeRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+            scopeRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
         }
         updateScopeStyles()
+
+        listOf("all" to "Any Type", "num" to "Numbers", "bool" to "Booleans", "str" to "Text", "changed" to "Changed").forEach { (tf, title) ->
+            val btn = TextView(this).apply {
+                text = title
+                textSize = 10.5f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                setPadding(dp(9), dp(5), dp(9), dp(5))
+                setOnClickListener {
+                    currentTypeFilter = tf
+                    updateTypeStyles()
+                    loadVars()
+                }
+            }
+            typeButtons.add(tf to btn)
+            typeRow.addView(btn, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(5) })
+        }
+        typeScroll.addView(typeRow)
+        updateTypeStyles()
 
         refreshBtn.setOnClickListener { loadVars() }
         searchRow.addView(searchInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
         searchRow.addView(refreshBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        container.addView(scopeRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
-        container.addView(searchRow, LinearLayout.LayoutParams(
+        varsSection.addView(scopeRow, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(6) })
-        container.addView(statusTv)
-        container.addView(listHost)
+        varsSection.addView(typeScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) })
+        varsSection.addView(searchRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) })
+        varsSection.addView(statusTv)
+        varsSection.addView(listHost)
 
+        // === INTERACTIVE PYTHON CONSOLE SECTION ===
+        val consoleOutScroll = ScrollView(this).apply {
+            background = roundedChipBg("#0A1017", "#233447", 10f)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        val consoleOutTv = TextView(this).apply {
+            text = consoleHistory.toString()
+            setTextColor(Color.parseColor("#86EFAC"))
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+        }
+        consoleOutScroll.addView(consoleOutTv)
+
+        val cmdInput = EditText(this).apply {
+            hint = "Enter Python (e.g. money = 99999 or print(stores.keys()))"
+            setHintTextColor(Color.parseColor("#6E7C8D"))
+            setTextColor(Color.parseColor("#F1F5FA"))
+            textSize = 12f
+            minLines = 2
+            maxLines = 4
+            typeface = Typeface.MONOSPACE
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedChipBg("#0F151D", "#253445", 9f)
+        }
+
+        fun runConsoleCommand(rawCode: String) {
+            val code = rawCode.trim()
+            if (code.isBlank()) return
+            consoleHistory.append("\n>>> ").append(code).append("\n")
+            consoleOutTv.text = consoleHistory.toString()
+            consoleOutScroll.post { consoleOutScroll.fullScroll(View.FOCUS_DOWN) }
+
+            callRenpyBridge("POST", "/exec", JSONObject().put("code", code)) { r ->
+                if (r?.optBoolean("ok", false) == true) {
+                    consoleHistory.append(r.optString("output", "OK")).append("\n")
+                    loadVars()
+                } else {
+                    val err = r?.optString("error").orEmpty().ifBlank { "Bridge unavailable" }
+                    consoleHistory.append("[ERR] ").append(err).append("\n")
+                }
+                if (consoleHistory.length > 12_000) {
+                    consoleHistory.delete(0, consoleHistory.length - 10_000)
+                }
+                consoleOutTv.text = consoleHistory.toString()
+                consoleOutScroll.post { consoleOutScroll.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
+
+        val consoleActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val runBtn = TextView(this).apply {
+            text = "Run Python"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = roundedChipBg("#0E7AE2", "#2DB6FF", 8f)
+            setOnClickListener { runConsoleCommand(cmdInput.text?.toString().orEmpty()) }
+        }
+        val clearBtn = TextView(this).apply {
+            text = "Clear"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 11.5f
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = roundedChipBg("#192330", "#2B3D50", 8f)
+            setOnClickListener {
+                consoleHistory.clear()
+                consoleHistory.append(">>> Console cleared.\n")
+                consoleOutTv.text = consoleHistory.toString()
+            }
+        }
+        consoleActionsRow.addView(runBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        consoleActionsRow.addView(clearBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Quick inspect preset chips
+        val presetScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val presetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            "List Stores" to "print(sorted(k for k in stores.keys() if not k.startswith('store._')))",
+            "List Ints" to "print([(k,v) for k,v in sorted(store.__dict__.items()) if type(v) is int and not k.startswith('_')][:40])",
+            "Enable Dev" to "config.developer = True; config.console = True; print('Dev+Console ON')",
+            "Save Now" to "renpy.quick_save(); print('Quick saved')"
+        ).forEach { (label, snippet) ->
+            val chip = TextView(this).apply {
+                text = label
+                setTextColor(Color.parseColor("#7DD3FC"))
+                textSize = 10.5f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setPadding(dp(9), dp(5), dp(9), dp(5))
+                background = roundedChipBg("#13202E", "#25405A", 8f)
+                setOnClickListener {
+                    cmdInput.setText(snippet)
+                    runConsoleCommand(snippet)
+                }
+            }
+            presetRow.addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(5) })
+        }
+        presetScroll.addView(presetRow)
+
+        consoleSection.addView(consoleOutScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(190)
+        ).apply { bottomMargin = dp(8) })
+        consoleSection.addView(presetScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+        consoleSection.addView(cmdInput, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(6) })
+        consoleSection.addView(consoleActionsRow)
+
+        container.addView(varsSection)
+        container.addView(consoleSection)
+        updateMainTabStyles()
         loadVars()
     }
 

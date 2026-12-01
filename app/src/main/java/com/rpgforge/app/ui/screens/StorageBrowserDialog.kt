@@ -160,7 +160,8 @@ fun StorageBrowserDialog(
             } else emptyList()
 
             val exactEntryNames = setOf(
-                "index.html", "index.htm", "game.exe", "game.ini",
+                "index.html", "index.htm", "game.html", "main.html", "package.nw",
+                "game.exe", "game.ini",
                 "rpg_rt.ldb", "rpg_rt.lmt", "rpg_rt.exe",
                 "game.rgss3a", "game.rgss2a", "game.rgssad", "options.rpy",
                 "project.godot"
@@ -172,6 +173,9 @@ fun StorageBrowserDialog(
                 val isEntry = lower in exactEntryNames ||
                     lower.endsWith(".pck") ||
                     lower.endsWith(".exe") ||
+                    lower.endsWith(".rgss3a") ||
+                    lower.endsWith(".rgss2a") ||
+                    lower.endsWith(".rgssad") ||
                     lower.endsWith(".rpa") ||
                     lower.endsWith(".py") ||
                     lower.endsWith(".rpyc")

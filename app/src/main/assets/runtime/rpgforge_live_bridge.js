@@ -273,21 +273,22 @@
     godMode: false,
     noClip: false,
     oneHitKill: false,
-    infiniteSp: false,
+    infiniteMpTp: false,
+    forceSaveMenu: false,
     speedMultiplier: 1.0,
     noRandomEncounters: false,
     masterVolume: 1.0,
-    bgmVolume: 1.0,
-    seVolume: 1.0,
     muted: false,
+    bgmMuted: false,
+    seMuted: false,
     lockedVariables: {}
   };
 
   function applyAudioSettings() {
     if (!window.AudioManager) return;
     const master = state.muted ? 0 : state.masterVolume;
-    const bgmPct = Math.round(master * state.bgmVolume * 100);
-    const sePct = Math.round(master * state.seVolume * 100);
+    const bgmPct = state.bgmMuted ? 0 : Math.round(master * 100);
+    const sePct = state.seMuted ? 0 : Math.round(master * 100);
     try {
       AudioManager.bgmVolume = bgmPct;
       AudioManager.bgsVolume = bgmPct;
@@ -298,6 +299,14 @@
       }
       if (AudioManager._bgsBuffer && typeof AudioManager.updateBgsParameters === "function" && AudioManager._currentBgs) {
         AudioManager.updateBgsParameters(AudioManager._currentBgs);
+      }
+    } catch (_) {}
+  }
+
+  function applyGameSpeed() {
+    try {
+      if (window.Graphics && Graphics._app && Graphics._app.ticker) {
+        Graphics._app.ticker.speed = Math.max(0.25, Math.min(4.0, state.speedMultiplier));
       }
     } catch (_) {}
   }
@@ -317,7 +326,7 @@
 
     const origPaySkillCost = Game_BattlerBase.prototype.paySkillCost;
     Game_BattlerBase.prototype.paySkillCost = function (skill) {
-      if (state.infiniteSp && this.isActor && this.isActor()) return;
+      if (state.infiniteMpTp && this.isActor && this.isActor()) return;
       return origPaySkillCost.call(this, skill);
     };
 
@@ -331,7 +340,7 @@
     Game_CharacterBase.prototype.realMoveSpeed = function () {
       const base = origRealMoveSpeed.call(this);
       if (this === window.$gamePlayer && state.speedMultiplier > 1.0) {
-        return Math.min(7, base + (state.speedMultiplier - 1.0) * 1.6);
+        return Math.min(7, base + (state.speedMultiplier - 1.0) * 1.4);
       }
       return base;
     };
@@ -341,6 +350,19 @@
       if (state.noRandomEncounters) return false;
       return origCanEncounter.call(this);
     };
+
+    if (window.Game_System) {
+      const origSaveEnabled = Game_System.prototype.isSaveEnabled;
+      Game_System.prototype.isSaveEnabled = function () {
+        if (state.forceSaveMenu) return true;
+        return origSaveEnabled.call(this);
+      };
+      const origMenuEnabled = Game_System.prototype.isMenuEnabled;
+      Game_System.prototype.isMenuEnabled = function () {
+        if (state.forceSaveMenu) return true;
+        return origMenuEnabled.call(this);
+      };
+    }
 
     const origVarSet = Game_Variables.prototype.setValue;
     Game_Variables.prototype.setValue = function (variableId, value) {
@@ -359,7 +381,7 @@
           if (a.hp < a.mhp) a.setHp(a.mhp);
         });
       }
-      if (state.infiniteSp && window.$gameParty) {
+      if (state.infiniteMpTp && window.$gameParty) {
         $gameParty.members().forEach(function (a) {
           if (a.mp < a.mmp) a.setMp(a.mmp);
           if (typeof a.setTp === "function") a.setTp(100);
@@ -376,7 +398,6 @@
     } catch (_) {}
   }, 350);
 
-  function safeArrayLen(arr) { return Array.isArray(arr) ? arr.length : 0; }
   function safeName(entry, fallbackPrefix, id) {
     if (entry && typeof entry.name === "string" && entry.name.trim().length > 0) return entry.name;
     return fallbackPrefix + " #" + id;
@@ -407,22 +428,21 @@
           atk: Number(a.atk || 0),
           def: Number(a.def || 0),
           mat: Number(a.mat || 0),
-          mdf: Number(a.mdf || 0),
-          agi: Number(a.agi || 0),
-          luk: Number(a.luk || 0)
+          agi: Number(a.agi || 0)
         });
       }
 
       if (window.$gameActors && Array.isArray(window.$dataActors)) {
-        const limit = Math.min($dataActors.length, 60);
+        const limit = Math.min($dataActors.length, 250);
         for (let id = 1; id < limit; id++) {
           if (seen[id] || !$dataActors[id]) continue;
+          const dbName = ($dataActors[id].name || "").trim();
           const a = $gameActors.actor(id);
-          if (!a) continue;
+          if (!a || (!dbName && (!a._name || !String(a._name).trim()))) continue;
           seen[id] = true;
           out.push({
             id: id,
-            name: (typeof a.name === "function" ? a.name() : $dataActors[id].name) || ("Actor #" + id),
+            name: (typeof a.name === "function" ? a.name() : dbName) || ("Actor #" + id),
             level: Number(a.level || a._level || 1),
             hp: Number(a.hp || 0),
             maxHp: Number(a.mhp || 1),
@@ -431,9 +451,7 @@
             atk: Number(a.atk || 0),
             def: Number(a.def || 0),
             mat: Number(a.mat || 0),
-            mdf: Number(a.mdf || 0),
-            agi: Number(a.agi || 0),
-            luk: Number(a.luk || 0)
+            agi: Number(a.agi || 0)
           });
         }
       }
@@ -442,7 +460,8 @@
   }
 
   function extractItems() {
-    const out = [];
+    const owned = [];
+    const others = [];
     try {
       const party = window.$gameParty;
       const appendTable = function (table, kind, prefix) {
@@ -453,32 +472,41 @@
           const count = party && typeof party.numItems === "function" ? Number(party.numItems(it) || 0) : 0;
           const hasName = typeof it.name === "string" && it.name.trim().length > 0;
           if (!hasName && count === 0) continue;
-          out.push({
+          const entry = {
             id: i,
             kind: kind,
-            name: hasName ? it.name : (prefix + " #" + i),
+            name: hasName ? it.name.trim() : (prefix + " #" + i),
             count: count
-          });
+          };
+          if (count > 0) owned.push(entry);
+          else others.push(entry);
         }
       };
       appendTable(window.$dataItems, "item", "Item");
       appendTable(window.$dataWeapons, "weapon", "Weapon");
       appendTable(window.$dataArmors, "armor", "Armor");
     } catch (_) {}
-    return out;
+    return owned.concat(others);
   }
 
   function extractSwitches() {
     const out = [];
     try {
       const names = (window.$dataSystem && Array.isArray($dataSystem.switches)) ? $dataSystem.switches : [];
-      const dataLen = (window.$gameSwitches && Array.isArray($gameSwitches._data)) ? $gameSwitches._data.length : 0;
-      const total = Math.max(names.length, dataLen, 1);
+      const dataArr = (window.$gameSwitches && Array.isArray($gameSwitches._data)) ? $gameSwitches._data : [];
+      const total = Math.max(names.length, dataArr.length, 1);
       for (let i = 1; i < total; i++) {
-        const rawName = (names[i] && String(names[i]).trim().length > 0) ? String(names[i]) : "";
+        const rawName = (names[i] && String(names[i]).trim().length > 0) ? String(names[i]).trim() : "";
         const val = window.$gameSwitches ? !!$gameSwitches.value(i) : false;
-        if (rawName || val || i <= 150) {
-          out.push({ id: i, name: rawName || ("Switch " + i), value: val });
+        const hasStored = dataArr[i] !== undefined && dataArr[i] !== null;
+        if (rawName || val || hasStored) {
+          out.push({ id: i, name: rawName || ("Switch #" + i), value: val });
+        }
+      }
+      if (out.length === 0) {
+        const fallbackMax = Math.min(Math.max(total, 50), 100);
+        for (let i = 1; i < fallbackMax; i++) {
+          out.push({ id: i, name: "Switch #" + i, value: window.$gameSwitches ? !!$gameSwitches.value(i) : false });
         }
       }
     } catch (_) {}
@@ -489,15 +517,23 @@
     const out = [];
     try {
       const names = (window.$dataSystem && Array.isArray($dataSystem.variables)) ? $dataSystem.variables : [];
-      const dataLen = (window.$gameVariables && Array.isArray($gameVariables._data)) ? $gameVariables._data.length : 0;
-      const total = Math.max(names.length, dataLen, 1);
+      const dataArr = (window.$gameVariables && Array.isArray($gameVariables._data)) ? $gameVariables._data : [];
+      const total = Math.max(names.length, dataArr.length, 1);
       for (let i = 1; i < total; i++) {
-        const rawName = (names[i] && String(names[i]).trim().length > 0) ? String(names[i]) : "";
+        const rawName = (names[i] && String(names[i]).trim().length > 0) ? String(names[i]).trim() : "";
         const rawVal = window.$gameVariables ? $gameVariables.value(i) : 0;
         const valStr = (rawVal === undefined || rawVal === null) ? "0" : String(rawVal);
         const locked = Object.prototype.hasOwnProperty.call(state.lockedVariables, i);
-        if (rawName || valStr !== "0" || locked || i <= 150) {
-          out.push({ id: i, name: rawName || ("Variable " + i), value: valStr, locked: locked });
+        const isActive = (rawVal !== undefined && rawVal !== null && rawVal !== 0 && valStr !== "0" && valStr !== "");
+        if (rawName || isActive || locked) {
+          out.push({ id: i, name: rawName || ("Variable #" + i), value: valStr, locked: locked });
+        }
+      }
+      if (out.length === 0) {
+        const fallbackMax = Math.min(Math.max(total, 50), 100);
+        for (let i = 1; i < fallbackMax; i++) {
+          const rawVal = window.$gameVariables ? $gameVariables.value(i) : 0;
+          out.push({ id: i, name: "Variable #" + i, value: String(rawVal || 0), locked: false });
         }
       }
     } catch (_) {}
@@ -518,55 +554,87 @@
     return out;
   }
 
+  function buildSnapshotJson() {
+    const ready = !!(window.$gameParty || window.$dataSystem || window.$gameVariables || window.$gameSwitches);
+    if (!ready) {
+      return JSON.stringify({ ready: false, gold: 0, mapId: 0, playerX: 0, playerY: 0, actors: [], items: [], switches: [], variables: [], maps: [] });
+    }
+    const gold = (window.$gameParty && typeof $gameParty.gold === "function") ? Number($gameParty.gold() || 0) : 0;
+    const curMap = (window.$gameMap && typeof $gameMap.mapId === "function") ? Number($gameMap.mapId() || 0) : 0;
+    const px = (window.$gamePlayer && typeof $gamePlayer.x === "number") ? $gamePlayer.x : 0;
+    const py = (window.$gamePlayer && typeof $gamePlayer.y === "number") ? $gamePlayer.y : 0;
+    return JSON.stringify({
+      ready: true,
+      gold: gold,
+      mapId: curMap,
+      playerX: px,
+      playerY: py,
+      actors: extractActors(),
+      items: extractItems(),
+      switches: extractSwitches(),
+      variables: extractVariables(),
+      maps: extractMaps()
+    });
+  }
+
+  function refreshSceneDisplay() {
+    try {
+      if (window.$gamePlayer && typeof $gamePlayer.refresh === "function") $gamePlayer.refresh();
+      if (window.$gameMap && typeof $gameMap.requestRefresh === "function") $gameMap.requestRefresh();
+      const sc = window.SceneManager && SceneManager._scene;
+      if (sc && sc._statusWindow && typeof sc._statusWindow.refresh === "function") sc._statusWindow.refresh();
+      if (sc && sc._goldWindow && typeof sc._goldWindow.refresh === "function") sc._goldWindow.refresh();
+    } catch (_) {}
+  }
+
   window.RPGForgeLive = {
     isReady: function () {
       return !!(window.$gameParty || window.$dataSystem || window.$gameVariables || window.$gameSwitches);
     },
-    setAudio: function (master, bgm, se, muted) {
-      state.masterVolume = Number(master);
-      state.bgmVolume = Number(bgm);
-      state.seVolume = Number(se);
+    setAudio: function (masterVolume, muted, bgmMuted, seMuted) {
+      state.masterVolume = Number(masterVolume);
       state.muted = !!muted;
+      state.bgmMuted = !!bgmMuted;
+      state.seMuted = !!seMuted;
       applyAudioSettings();
+      return true;
+    },
+    setCheatFlag: function (key, enabled) {
+      const flag = !!enabled;
+      if (key === "godMode") state.godMode = flag;
+      else if (key === "infiniteMpTp" || key === "infiniteSp") state.infiniteMpTp = flag;
+      else if (key === "oneHitKill") state.oneHitKill = flag;
+      else if (key === "noClip") state.noClip = flag;
+      else if (key === "noEncounters" || key === "noRandomEncounters") state.noRandomEncounters = flag;
+      else if (key === "forceSaveMenu") state.forceSaveMenu = flag;
+      installCheatHooks();
+      return true;
+    },
+    setGameSpeed: function (multiplier) {
+      state.speedMultiplier = Math.max(0.25, Math.min(4.0, Number(multiplier) || 1.0));
+      installCheatHooks();
+      applyGameSpeed();
       return true;
     },
     setFlags: function (godMode, noClip, oneHitKill, infiniteSp, speedMult, noEncounters) {
       state.godMode = !!godMode;
       state.noClip = !!noClip;
       state.oneHitKill = !!oneHitKill;
-      state.infiniteSp = !!infiniteSp;
+      state.infiniteMpTp = !!infiniteSp;
       state.speedMultiplier = Number(speedMult) || 1.0;
       state.noRandomEncounters = !!noEncounters;
       installCheatHooks();
+      applyGameSpeed();
       return true;
     },
-    getSnapshot: function () {
-      const ready = window.RPGForgeLive.isReady();
-      if (!ready) {
-        return JSON.stringify({ ready: false, gold: 0, actors: [], items: [], switches: [], variables: [], maps: [] });
-      }
-      const gold = (window.$gameParty && typeof $gameParty.gold === "function") ? Number($gameParty.gold() || 0) : 0;
-      const curMap = (window.$gameMap && typeof $gameMap.mapId === "function") ? Number($gameMap.mapId() || 0) : 0;
-      const px = (window.$gamePlayer && typeof $gamePlayer.x === "number") ? $gamePlayer.x : 0;
-      const py = (window.$gamePlayer && typeof $gamePlayer.y === "number") ? $gamePlayer.y : 0;
-      return JSON.stringify({
-        ready: true,
-        gold: gold,
-        currentMapId: curMap,
-        playerX: px,
-        playerY: py,
-        actors: extractActors(),
-        items: extractItems(),
-        switches: extractSwitches(),
-        variables: extractVariables(),
-        maps: extractMaps()
-      });
-    },
+    getLiveSnapshot: buildSnapshotJson,
+    getSnapshot: buildSnapshotJson,
     setGold: function (amount) {
       if (!window.$gameParty) return JSON.stringify({ ok: false });
       const target = Math.max(0, Math.min(999999999, parseInt(amount, 10) || 0));
       const cur = typeof $gameParty.gold === "function" ? $gameParty.gold() : 0;
       $gameParty.gainGold(target - cur);
+      refreshSceneDisplay();
       return JSON.stringify({ ok: true, gold: $gameParty.gold() });
     },
     editActor: function (actorId, field, value) {
@@ -587,6 +655,7 @@
       else if (field === "mdf") actor.addParam(5, num - actor.mdf);
       else if (field === "agi") actor.addParam(6, num - actor.agi);
       else if (field === "luk") actor.addParam(7, num - actor.luk);
+      refreshSceneDisplay();
       return JSON.stringify({ ok: true });
     },
     setItemCount: function (itemId, count, kind) {
@@ -599,11 +668,13 @@
       const cur = $gameParty.numItems(item);
       const target = Math.max(0, Math.min(999, parseInt(count, 10) || 0));
       $gameParty.gainItem(item, target - cur);
+      refreshSceneDisplay();
       return JSON.stringify({ ok: true, count: $gameParty.numItems(item) });
     },
     setSwitch: function (switchId, value) {
       if (!window.$gameSwitches) return JSON.stringify({ ok: false });
       $gameSwitches.setValue(Number(switchId), !!value);
+      refreshSceneDisplay();
       return JSON.stringify({ ok: true });
     },
     setVariable: function (varId, rawValue, lock) {
@@ -614,6 +685,7 @@
       $gameVariables.setValue(id, parsed);
       if (lock) state.lockedVariables[id] = parsed;
       else delete state.lockedVariables[id];
+      refreshSceneDisplay();
       return JSON.stringify({ ok: true });
     },
     teleport: function (mapId, x, y) {

@@ -417,15 +417,88 @@ class WebRuntimeActivity : ComponentActivity() {
 
     private fun resolveWebRoot(dir: File): File? {
         if (!dir.exists() || !dir.isDirectory) return null
-        val directIndex = dir.listFiles()?.firstOrNull { it.name.equals("index.html", ignoreCase = true) }
+        val directIndex = dir.listFiles()?.firstOrNull {
+            it.name.equals("index.html", ignoreCase = true) ||
+                it.name.equals("index.htm", ignoreCase = true) ||
+                it.name.equals("game.html", ignoreCase = true) ||
+                it.name.equals("main.html", ignoreCase = true)
+        }
         if (directIndex != null) return dir
 
+        // HTML-less RPG Maker MV/MZ folder directly containing js/rmmz_core.js, js/rpg_core.js, or data/System.json
+        if (hasWebRpgMarkers(dir)) return dir
+
         val wwwDir = dir.listFiles()?.firstOrNull { it.isDirectory && it.name.equals("www", ignoreCase = true) }
-        if (wwwDir != null && wwwDir.listFiles()?.any { it.name.equals("index.html", ignoreCase = true) } == true) {
-            return wwwDir
+        if (wwwDir != null) {
+            if (wwwDir.listFiles()?.any {
+                    it.name.equals("index.html", ignoreCase = true) ||
+                        it.name.equals("index.htm", ignoreCase = true) ||
+                        it.name.equals("game.html", ignoreCase = true)
+                } == true || hasWebRpgMarkers(wwwDir)
+            ) {
+                return wwwDir
+            }
+        }
+
+        // Auto-extract package.nw or NW.js self-contained .exe with appended ZIP
+        val pkgArchive = dir.listFiles()?.firstOrNull { it.isFile && it.name.equals("package.nw", ignoreCase = true) }
+            ?: dir.listFiles()?.firstOrNull {
+                it.isFile && it.name.endsWith(".exe", ignoreCase = true) && isZipArchive(it)
+            }
+        if (pkgArchive != null) {
+            val extracted = extractNwArchiveCached(pkgArchive)
+            if (extracted != null) {
+                return resolveWebRoot(extracted) ?: extracted
+            }
         }
         return null
     }
+
+    private fun hasWebRpgMarkers(dir: File): Boolean {
+        val jsDir = dir.listFiles()?.firstOrNull { it.isDirectory && it.name.equals("js", ignoreCase = true) }
+        if (jsDir != null) {
+            val jsNames = jsDir.listFiles()?.map { it.name.lowercase() }.orEmpty()
+            if ("rmmz_core.js" in jsNames || "rpg_core.js" in jsNames || "main.js" in jsNames) return true
+        }
+        val dataDir = dir.listFiles()?.firstOrNull { it.isDirectory && it.name.equals("data", ignoreCase = true) }
+        if (dataDir != null && dataDir.listFiles()?.any { it.name.equals("System.json", ignoreCase = true) } == true) {
+            return true
+        }
+        return false
+    }
+
+    private fun isZipArchive(file: File): Boolean = runCatching {
+        java.util.zip.ZipFile(file).use { it.size() > 0 }
+    }.getOrDefault(false)
+
+    private fun extractNwArchiveCached(archive: File): File? = runCatching {
+        val key = "${archive.canonicalPath}:${archive.length()}:${archive.lastModified()}".hashCode().toUInt().toString(16)
+        val outDir = File(filesDir, "rf_nw_cache/$key")
+        val doneMarker = File(outDir, ".rf_extracted_ok")
+        if (doneMarker.isFile) return outDir
+
+        outDir.deleteRecursively()
+        outDir.mkdirs()
+        java.util.zip.ZipFile(archive).use { zf ->
+            val entries = zf.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                val cleanName = entry.name.replace('\\', '/').trimStart('/')
+                if (cleanName.isBlank() || cleanName.contains("..")) continue
+                val dest = File(outDir, cleanName)
+                if (entry.isDirectory) {
+                    dest.mkdirs()
+                } else {
+                    dest.parentFile?.mkdirs()
+                    zf.getInputStream(entry).use { input ->
+                        dest.outputStream().buffered().use { output -> input.copyTo(output) }
+                    }
+                }
+            }
+        }
+        doneMarker.writeText("ok")
+        outDir
+    }.getOrNull()
 
     private fun applyRotation(mode: ScreenRotationMode) {
         requestedOrientation = when (mode) {

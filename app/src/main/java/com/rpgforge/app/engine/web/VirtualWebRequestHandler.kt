@@ -103,6 +103,21 @@ class VirtualWebRequestHandler(
         // 2. Resolve file via CaseInsensitiveVfs
         val file = vfs.resolve(targetPath)
         if (file == null) {
+            // Auto-resolve custom HTML entry (game.html/package.json main) or synthesize MV/MZ index.html
+            if (targetPath.equals("index.html", ignoreCase = true)) {
+                val altHtml = resolveAlternateOrSynthesizeIndexHtml()
+                if (altHtml != null) {
+                    val htmlBytes = injectScripts(altHtml).toByteArray(Charsets.UTF_8)
+                    return WebResourceResponse(
+                        "text/html",
+                        "utf-8",
+                        200,
+                        "OK",
+                        baseHeaders + mapOf("Content-Length" to htmlBytes.size.toString()),
+                        ByteArrayInputStream(htmlBytes)
+                    )
+                }
+            }
             // Optional Missing Asset Guard: prevent scene crash on missing decorative image/audio
             if (compat.missingAssetGuard) {
                 val lower = targetPath.substringBefore('?').lowercase()
@@ -233,6 +248,59 @@ class VirtualWebRequestHandler(
             "Content-Length" to chunkLen.toString()
         )
         return WebResourceResponse(mime, null, 206, "Partial Content", headers, boundedStream)
+    }
+
+    private fun resolveAlternateOrSynthesizeIndexHtml(): String? {
+        // 1. Check package.json "main" HTML or alternate HTML filenames (index.htm / game.html / main.html)
+        vfs.resolve("package.json")?.let { pkgFile ->
+            runCatching {
+                val mainRel = org.json.JSONObject(pkgFile.readText(Charsets.UTF_8)).optString("main").trim()
+                if (mainRel.endsWith(".html", ignoreCase = true) || mainRel.endsWith(".htm", ignoreCase = true)) {
+                    vfs.resolve(mainRel)?.let { return it.readText(Charsets.UTF_8) }
+                }
+            }
+        }
+        for (alt in listOf("index.htm", "game.html", "main.html")) {
+            vfs.resolve(alt)?.let { return it.readText(Charsets.UTF_8) }
+        }
+
+        // 2. Synthesize standard RPG Maker MZ index.html if js/rmmz_core.js or js/main.js exists
+        if (vfs.resolve("js/rmmz_core.js") != null) {
+            return """<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" type="text/css" href="css/game.css">
+<title>RPG Maker MZ</title>
+</head>
+<body style="background-color: black">
+<script type="text/javascript" src="js/main.js"></script>
+</body>
+</html>"""
+        }
+
+        // 3. Synthesize standard RPG Maker MV index.html if js/rpg_core.js exists
+        if (vfs.resolve("js/rpg_core.js") != null) {
+            val mvScripts = listOf(
+                "js/libs/pixi.js", "js/libs/pixi-tilemap.js", "js/libs/pixi-picture.js",
+                "js/libs/fpsmeter.js", "js/libs/lz-string.js", "js/libs/iphone-inline-video.browser.js",
+                "js/rpg_core.js", "js/rpg_managers.js", "js/rpg_objects.js", "js/rpg_scenes.js",
+                "js/rpg_sprites.js", "js/rpg_windows.js", "js/plugins.js", "js/main.js"
+            ).filter { vfs.resolve(it) != null }
+            val tags = mvScripts.joinToString("\n") { """<script type="text/javascript" src="$it"></script>""" }
+            return """<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" type="text/css" href="fonts/gamefont.css">
+<title>RPG Maker MV</title>
+</head>
+<body style="background-color: black">
+$tags
+</body>
+</html>"""
+        }
+        return null
     }
 
     private fun injectScripts(originalHtml: String): String {

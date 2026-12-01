@@ -140,61 +140,254 @@ object GameDetector {
         val children = listDirMap(dir)
         if (children.isEmpty()) return null
 
-        // 1. RPG Maker MZ: index.html + js/rmmz_core.js
-        val indexHtml = children["index.html"]
-        val jsDir = children["js"]?.takeIf { it.isDirectory }
-        if (indexHtml != null && jsDir != null) {
-            val jsMap = listDirMap(jsDir)
-            if (jsMap.containsKey("rmmz_core.js")) {
-                return FastGameHint(EngineType.RMMZ, dir, indexHtml)
-            }
-            if (jsMap.containsKey("rpg_core.js")) {
-                return FastGameHint(EngineType.RMMV, dir, indexHtml)
-            }
-        }
+        // 1. RPG Maker MZ / MV (root, www/, custom HTML in package.json, HTML-less js/ + data/, or package.nw)
+        detectWebRpgFast(dir, children)?.let { return it }
 
-        // 2. RPG Maker MV inside www/
-        val wwwDir = children["www"]?.takeIf { it.isDirectory }
-        if (wwwDir != null) {
-            val wwwMap = listDirMap(wwwDir)
-            val mvIndex = wwwMap["index.html"]
-            val mvJs = wwwMap["js"]?.takeIf { it.isDirectory }
-            if (mvIndex != null && mvJs != null) {
-                val mvJsMap = listDirMap(mvJs)
-                if (mvJsMap.containsKey("rpg_core.js")) {
-                    return FastGameHint(EngineType.RMMV, wwwDir, mvIndex)
-                }
-                if (mvJsMap.containsKey("rmmz_core.js")) {
-                    return FastGameHint(EngineType.RMMZ, wwwDir, mvIndex)
-                }
-            }
-        }
-
-        // 3. RPG Maker XP / VX / VX Ace
+        // 2. RPG Maker XP / VX / VX Ace (Game.ini, any *.rgss3a/2a/ad, Data/*.rvdata*, RGSS*.dll)
         val rgssEngine = detectRgssFast(dir, children)
         if (rgssEngine != null) {
-            val entry = children["game.exe"] ?: children["game.ini"] ?: dir
+            val entry = children["game.exe"]
+                ?: children.values.firstOrNull { it.isFile && it.name.endsWith(".exe", ignoreCase = true) }
+                ?: children["game.ini"]
+                ?: dir
             return FastGameHint(rgssEngine, dir, entry)
         }
 
-        // 4. RPG Maker 2000 / 2003
+        // 3. RPG Maker 2000 / 2003 (RPG_RT.ldb, RPG_RT.lmt, RPG_RT.exe + Harmony.dll / Map*.lmu)
         val ldb = children["rpg_rt.ldb"]
         val lmt = children["rpg_rt.lmt"]
-        if (ldb != null && lmt != null) {
+        val rpgRtExe = children["rpg_rt.exe"]
+        if (ldb != null || (lmt != null && rpgRtExe != null) ||
+            (rpgRtExe != null && (children.containsKey("rpg_rt.ini") || children.containsKey("harmony.dll") ||
+                children.keys.any { it.startsWith("map") && it.endsWith(".lmu") }))
+        ) {
             val engine = detect2kOr2k3Fast(children)
-            return FastGameHint(engine, dir, ldb)
+            return FastGameHint(engine, dir, ldb ?: rpgRtExe ?: lmt ?: dir)
         }
 
-        // 5. Ren'Py 7 & Ren'Py 8
+        // 4. Ren'Py 7 & Ren'Py 8 (standard root or direct game/ folder)
         val renpyHint = detectRenpyFast(dir, children)
         if (renpyHint != null) return renpyHint
 
-        // 6. Godot 4 & Godot 3 (standalone .pck, project.godot, or self-contained .exe with GDPC footer)
+        // 5. Godot 4 & Godot 3 (standalone .pck, project.godot, or self-contained .exe with GDPC footer)
         val godotHint = detectGodotFast(dir, children)
         if (godotHint != null) return godotHint
 
+        // 6. Single-.exe / packed Windows releases (appended package.nw ZIP, RGSS/RPG_RT/NW.js/Ren'Py PE signatures)
+        detectFromExeCandidates(dir, children)?.let { return it }
+
         return null
     }
+
+    private fun detectWebRpgFast(dir: File, children: Map<String, File>): FastGameHint? {
+        // Check direct folder and www/ subfolder (with or without index.html!)
+        val candidates = buildList {
+            add(dir to children)
+            children["www"]?.takeIf { it.isDirectory }?.let { add(it to listDirMap(it)) }
+        }
+        for ((webDir, map) in candidates) {
+            val jsDir = map["js"]?.takeIf { it.isDirectory }
+            val jsMap = if (jsDir != null) listDirMap(jsDir) else emptyMap()
+            val dataDir = map["data"]?.takeIf { it.isDirectory }
+            val hasSystemJson = dataDir != null && listDirMap(dataDir).containsKey("system.json")
+            val htmlEntry = findWebHtmlEntry(webDir, map)
+
+            if (jsMap.containsKey("rmmz_core.js")) {
+                val entry = htmlEntry ?: File(jsDir!!, "rmmz_core.js")
+                return FastGameHint(EngineType.RMMZ, webDir, entry)
+            }
+            if (jsMap.containsKey("rpg_core.js")) {
+                val entry = htmlEntry ?: File(jsDir!!, "rpg_core.js")
+                return FastGameHint(EngineType.RMMV, webDir, entry)
+            }
+            if (hasSystemJson && (jsDir != null || htmlEntry != null)) {
+                val engine = if (jsMap.containsKey("main.js") && !jsMap.containsKey("rpg_managers.js")) {
+                    EngineType.RMMZ
+                } else EngineType.RMMV
+                val entry = htmlEntry ?: File(dataDir!!, "System.json")
+                return FastGameHint(engine, webDir, entry)
+            }
+        }
+
+        // Check package.nw archive (ZIP containing RPG Maker MV/MZ)
+        val pkgNw = children["package.nw"]?.takeIf { it.isFile }
+        if (pkgNw != null) {
+            inspectZipForWebRpg(pkgNw)?.let { engine ->
+                return FastGameHint(engine, dir, pkgNw)
+            }
+        }
+        return null
+    }
+
+    private fun findWebHtmlEntry(webDir: File, map: Map<String, File>): File? {
+        map["index.html"]?.takeIf { it.isFile }?.let { return it }
+        map["index.htm"]?.takeIf { it.isFile }?.let { return it }
+        val pkg = map["package.json"]?.takeIf { it.isFile }
+        if (pkg != null) {
+            runCatching {
+                val mainRel = JSONObject(pkg.readText()).optString("main").trim()
+                if (mainRel.endsWith(".html", ignoreCase = true) || mainRel.endsWith(".htm", ignoreCase = true)) {
+                    resolveRelativeCaseInsensitive(webDir, mainRel)?.takeIf { it.isFile }?.let { return it }
+                }
+            }
+        }
+        return map.values.firstOrNull {
+            it.isFile && (it.name.equals("game.html", ignoreCase = true) || it.name.equals("main.html", ignoreCase = true))
+        }
+    }
+
+    private fun inspectZipForWebRpg(zipLikeFile: File): EngineType? = runCatching {
+        java.util.zip.ZipFile(zipLikeFile).use { zf ->
+            var hasRmmz = false
+            var hasRmmv = false
+            var hasSystemJson = false
+            var hasIndexHtml = false
+            val entries = zf.entries()
+            var count = 0
+            while (entries.hasMoreElements() && count < 4000) {
+                val name = entries.nextElement().name.lowercase()
+                count++
+                if (name.endsWith("/rmmz_core.js") || name == "rmmz_core.js") {
+                    hasRmmz = true
+                    break
+                }
+                if (name.endsWith("/rpg_core.js") || name == "rpg_core.js") {
+                    hasRmmv = true
+                    break
+                }
+                if (name.endsWith("/system.json") || name == "system.json") hasSystemJson = true
+                if (name.endsWith("index.html")) hasIndexHtml = true
+            }
+            when {
+                hasRmmz -> EngineType.RMMZ
+                hasRmmv -> EngineType.RMMV
+                hasSystemJson && hasIndexHtml -> EngineType.RMMV
+                else -> null
+            }
+        }
+    }.getOrNull()
+
+    private fun detectFromExeCandidates(dir: File, children: Map<String, File>): FastGameHint? {
+        val exeCandidates = children.values.filter {
+            it.isFile && it.name.endsWith(".exe", ignoreCase = true) &&
+                !it.name.contains("unins", ignoreCase = true) &&
+                !it.name.contains("crash", ignoreCase = true) &&
+                !it.name.contains("dxsetup", ignoreCase = true) &&
+                !it.name.contains("vcredist", ignoreCase = true) &&
+                it.length() >= 64_000L
+        }.sortedByDescending {
+            when (it.name.lowercase()) {
+                "game.exe" -> 3
+                "nw.exe" -> 2
+                "rpg_rt.exe" -> 2
+                else -> 1
+            }
+        }.take(3)
+
+        if (exeCandidates.isEmpty()) return null
+
+        // Check sibling NW.js runtime markers (nw.dll / nw_elf.dll / icudtl.dat / resources.pak)
+        val hasNwRuntime = children.containsKey("nw.dll") ||
+            children.containsKey("nw_elf.dll") ||
+            children.containsKey("nw_100_percent.pak") ||
+            children.containsKey("icudtl.dat")
+
+        for (exe in exeCandidates) {
+            inspectExeFingerprint(exe, children, hasNwRuntime)?.let { engine ->
+                return FastGameHint(engine, dir, exe)
+            }
+        }
+        return null
+    }
+
+    /**
+     * Bounded binary & container fingerprint for Windows `.exe` files:
+     * 1) Godot self-contained GDPC footer
+     * 2) Appended NW.js ZIP (`package.nw` concatenated onto `Game.exe`)
+     * 3) Bounded PE string scan for RGSS 1/2/3, RPG_RT, Ren'Py, RPG Maker MV/MZ, Godot
+     */
+    internal fun inspectExeFingerprint(
+        exe: File,
+        siblingMap: Map<String, File> = exe.parentFile?.let { listDirMap(it) } ?: emptyMap(),
+        hasNwRuntime: Boolean = siblingMap.containsKey("nw.dll") || siblingMap.containsKey("icudtl.dat")
+    ): EngineType? {
+        if (!exe.isFile || exe.length() < 1024L) return null
+
+        // 1. Godot self-contained PCK footer
+        GodotPckInspector.inspectFile(exe)?.let { return it.engineType }
+
+        // 2. Appended NW.js ZIP (check last 64KB for PK\x05\x06 EOCD signature before opening ZipFile)
+        if (hasZipEocdTail(exe)) {
+            inspectZipForWebRpg(exe)?.let { return it }
+        }
+
+        // 3. Bounded PE ASCII signature scan (first 512 KB + tail 512 KB — fast & OOM-safe!)
+        val sample = readExeSignatureSample(exe)
+        if (sample.isNotEmpty()) {
+            val lower = sample.lowercase()
+            if ("rmmz_core.js" in lower || "rpg maker mz" in lower) return EngineType.RMMZ
+            if ("rpg_core.js" in lower || "rpg maker mv" in lower) return EngineType.RMMV
+            if ("rgss30" in lower || "rgss3a" in lower || "rgss3" in lower) return EngineType.RMVXA
+            if ("rgss20" in lower || "rgss2a" in lower || "rgss2" in lower) return EngineType.RMVX
+            if ("rgss10" in lower || "rgssad" in lower || "rgss1" in lower) return EngineType.RMXP
+            if ("rpg_rt" in lower || "easyrpg" in lower) {
+                return if ("2003" in lower) EngineType.RM2003 else EngineType.RM2000
+            }
+            if ("renpy" in lower || "ren'py" in lower) {
+                return if ("python3" in lower || "py3-" in lower) EngineType.RENPY_8 else EngineType.RENPY_7
+            }
+            if ("godot engine" in lower) {
+                return if ("godot 3." in lower) EngineType.GODOT_3 else EngineType.GODOT_4
+            }
+        }
+
+        // 4. NW.js sibling runtime + package.json hinting RPG Maker
+        if (hasNwRuntime) {
+            val pkg = siblingMap["package.json"]?.takeIf { it.isFile }?.let { readHeadText(it, 4096) }.orEmpty()
+            if (pkg.contains("www/index.html", ignoreCase = true)) return EngineType.RMMV
+            if (pkg.contains("index.html", ignoreCase = true)) return EngineType.RMMZ
+        }
+        return null
+    }
+
+    private fun hasZipEocdTail(file: File): Boolean = runCatching {
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            val len = raf.length()
+            if (len < 22L) return false
+            val readLen = minOf(len, 65_558L).toInt()
+            raf.seek(len - readLen)
+            val buf = ByteArray(readLen)
+            raf.readFully(buf)
+            for (i in readLen - 22 downTo 0) {
+                if (buf[i] == 0x50.toByte() && buf[i + 1] == 0x4B.toByte() &&
+                    buf[i + 2] == 0x05.toByte() && buf[i + 3] == 0x06.toByte()
+                ) {
+                    return true
+                }
+            }
+            false
+        }
+    }.getOrDefault(false)
+
+    private fun readExeSignatureSample(exe: File): String = runCatching {
+        java.io.RandomAccessFile(exe, "r").use { raf ->
+            val len = raf.length()
+            val headLen = minOf(len, 524_288L).toInt()
+            val headBuf = ByteArray(headLen)
+            raf.readFully(headBuf)
+            val sb = StringBuilder(headLen + 1024)
+            sb.append(String(headBuf, Charsets.ISO_8859_1))
+            if (len > 524_288L) {
+                val tailLen = minOf(len - headLen, 524_288L).toInt()
+                raf.seek(len - tailLen)
+                val tailBuf = ByteArray(tailLen)
+                raf.readFully(tailBuf)
+                sb.append('\n')
+                sb.append(String(tailBuf, Charsets.ISO_8859_1))
+            }
+            sb.toString()
+        }
+    }.getOrDefault("")
 
     private fun detectGodotFast(dir: File, children: Map<String, File>): FastGameHint? {
         // a) Standalone *.pck file with GDPC header
@@ -230,26 +423,45 @@ object GameDetector {
     }
 
     private fun detectRenpyFast(dir: File, children: Map<String, File>): FastGameHint? {
-        val gameDir = children["game"]?.takeIf { it.isDirectory } ?: return null
+        val directGameDir = children["game"]?.takeIf { it.isDirectory }
         val renpyDir = children["renpy"]?.takeIf { it.isDirectory }
         val libDir = children["lib"]?.takeIf { it.isDirectory }
         val pyLauncher = children.values.firstOrNull { it.isFile && it.name.endsWith(".py", ignoreCase = true) }
 
-        val gameMap = listDirMap(gameDir)
-        val hasRenpyGameFiles = gameMap.keys.any { k ->
-            k.endsWith(".rpa") || k.endsWith(".rpyc") || k.endsWith(".rpy")
+        if (directGameDir != null) {
+            val gameMap = listDirMap(directGameDir)
+            val hasRenpyGameFiles = gameMap.keys.any { k ->
+                k.endsWith(".rpa") || k.endsWith(".rpyc") || k.endsWith(".rpy")
+            }
+            if (hasRenpyGameFiles || renpyDir != null) {
+                val engine = detectRenpyMajorVersion(renpyDir, libDir, gameMap, directGameDir)
+                val entry = pyLauncher
+                    ?: children.values.firstOrNull { it.isFile && it.name.endsWith(".sh", ignoreCase = true) }
+                    ?: children.values.firstOrNull { it.isFile && it.name.endsWith(".exe", ignoreCase = true) }
+                    ?: gameMap["options.rpy"]
+                    ?: gameMap.values.firstOrNull { it.name.endsWith(".rpa", ignoreCase = true) }
+                    ?: directGameDir
+                return FastGameHint(engine, dir, entry)
+            }
         }
-        if (!hasRenpyGameFiles && renpyDir == null) return null
 
-        val engine = detectRenpyMajorVersion(renpyDir, libDir, gameMap, gameDir)
-        val entry = pyLauncher
-            ?: children.values.firstOrNull { it.isFile && it.name.endsWith(".sh", ignoreCase = true) }
-            ?: children.values.firstOrNull { it.isFile && it.name.endsWith(".exe", ignoreCase = true) }
-            ?: gameMap["options.rpy"]
-            ?: gameMap.values.firstOrNull { it.name.endsWith(".rpa", ignoreCase = true) }
-            ?: gameDir
-
-        return FastGameHint(engine, dir, entry)
+        // Handle direct selection of a Ren'Py `game/` folder (contains options.rpy/script.rpyc/*.rpa directly)
+        val hasDirectScripts = children.keys.any { it.endsWith(".rpa") || it.endsWith(".rpyc") || it.endsWith(".rpy") }
+        val hasRenpyCoreScript = children.containsKey("options.rpy") || children.containsKey("options.rpyc") ||
+            children.containsKey("script.rpy") || children.containsKey("script.rpyc") ||
+            children.keys.any { it.endsWith(".rpa") }
+        if (hasDirectScripts && hasRenpyCoreScript) {
+            val effectiveRoot = if (dir.name.equals("game", ignoreCase = true) && dir.parentFile != null) {
+                dir.parentFile!!
+            } else dir
+            val rootMap = if (effectiveRoot != dir) listDirMap(effectiveRoot) else children
+            val engine = detectRenpyMajorVersion(rootMap["renpy"], rootMap["lib"], children, dir)
+            val entry = children["options.rpy"] ?: children["script.rpyc"]
+                ?: children.values.firstOrNull { it.name.endsWith(".rpa", ignoreCase = true) }
+                ?: dir
+            return FastGameHint(engine, effectiveRoot, entry)
+        }
+        return null
     }
 
     /**
@@ -413,15 +625,16 @@ object GameDetector {
         val lower = file.name.lowercase()
         val parentMap = listDirMap(parent)
         val guessedEngine = when {
-            lower == "index.html" || lower == "index.htm" -> {
+            lower == "index.html" || lower == "index.htm" || lower == "game.html" || lower == "main.html" -> {
                 val jsDir = parentMap["js"]?.takeIf { it.isDirectory }
                 if (jsDir != null && listDirMap(jsDir).containsKey("rmmz_core.js")) EngineType.RMMZ
                 else EngineType.RMMV
             }
+            lower == "package.nw" -> inspectZipForWebRpg(file) ?: EngineType.RMMV
             lower == "rpg_rt.ldb" || lower == "rpg_rt.lmt" || lower == "rpg_rt.exe" -> detect2kOr2k3Fast(parentMap)
-            lower == "game.rgss3a" -> EngineType.RMVXA
-            lower == "game.rgss2a" -> EngineType.RMVX
-            lower == "game.rgssad" -> EngineType.RMXP
+            lower.endsWith(".rgss3a") -> EngineType.RMVXA
+            lower.endsWith(".rgss2a") -> EngineType.RMVX
+            lower.endsWith(".rgssad") -> EngineType.RMXP
             lower.endsWith(".rpa") || lower.endsWith(".rpy") || lower.endsWith(".rpyc") || lower.endsWith(".py") -> {
                 val root = if (parent.name.equals("game", ignoreCase = true) && parent.parentFile != null) parent.parentFile!! else parent
                 val rootMap = listDirMap(root)
@@ -432,10 +645,14 @@ object GameDetector {
                 if (lower == "project.godot") GodotPckInspector.inspectProjectGodot(file)?.first ?: EngineType.GODOT_4
                 else GodotPckInspector.inspectFile(file)?.engineType ?: EngineType.GODOT_4
             }
-            lower.endsWith(".exe") && GodotPckInspector.inspectFile(file) != null -> {
-                GodotPckInspector.inspectFile(file)?.engineType ?: EngineType.GODOT_4
+            lower.endsWith(".exe") || lower.endsWith(".x86_64") -> {
+                detectWebRpgFast(parent, parentMap)?.engineType
+                    ?: detectRgssFast(parent, parentMap)
+                    ?: detectRenpyFast(parent, parentMap)?.engineType
+                    ?: inspectExeFingerprint(file, parentMap)
+                    ?: if (lower == "game.exe") EngineType.RMVXA else null
             }
-            lower == "game.exe" || lower == "game.ini" -> detectRgssFast(parent, parentMap) ?: EngineType.RMVXA
+            lower == "game.ini" -> detectRgssFast(parent, parentMap) ?: EngineType.RMVXA
             else -> null
         } ?: return null
 
@@ -571,16 +788,28 @@ object GameDetector {
             if ("rgss1" in lib) return EngineType.RMXP
         }
 
-        if (children.containsKey("game.rgss3a")) return EngineType.RMVXA
-        if (children.containsKey("game.rgss2a")) return EngineType.RMVX
-        if (children.containsKey("game.rgssad")) return EngineType.RMXP
+        // Any *.rgss3a / *.rgss2a / *.rgssad archive (not just Game.rgss3a!)
+        if (children.keys.any { it.endsWith(".rgss3a") }) return EngineType.RMVXA
+        if (children.keys.any { it.endsWith(".rgss2a") }) return EngineType.RMVX
+        if (children.keys.any { it.endsWith(".rgssad") }) return EngineType.RMXP
+
+        // RGSS DLLs in root or System/
+        val dllNames = buildList {
+            addAll(children.keys.filter { it.endsWith(".dll") })
+            children["system"]?.takeIf { it.isDirectory }?.let { sysDir ->
+                addAll(listDirMap(sysDir).keys.filter { it.endsWith(".dll") })
+            }
+        }
+        if (dllNames.any { it.startsWith("rgss3") }) return EngineType.RMVXA
+        if (dllNames.any { it.startsWith("rgss2") }) return EngineType.RMVX
+        if (dllNames.any { it.startsWith("rgss1") }) return EngineType.RMXP
 
         val dataDir = children["data"]?.takeIf { it.isDirectory }
         if (dataDir != null) {
             val dataMap = listDirMap(dataDir)
-            if (dataMap.containsKey("scripts.rvdata2")) return EngineType.RMVXA
-            if (dataMap.containsKey("scripts.rvdata")) return EngineType.RMVX
-            if (dataMap.containsKey("scripts.rxdata")) return EngineType.RMXP
+            if (dataMap.keys.any { it.endsWith(".rvdata2") }) return EngineType.RMVXA
+            if (dataMap.keys.any { it.endsWith(".rvdata") }) return EngineType.RMVX
+            if (dataMap.keys.any { it.endsWith(".rxdata") }) return EngineType.RMXP
         }
         return null
     }

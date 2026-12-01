@@ -528,10 +528,16 @@ fun InGameMenuPopup(
 
                                     CheatSubTab.ITEMS -> {
                                         var q by remember { mutableStateOf("") }
+                                        var ownedOnly by remember { mutableStateOf(false) }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            GlassChip("All (${snapshot.items.size})", !ownedOnly) { ownedOnly = false }
+                                            GlassChip("Owned (${snapshot.items.count { it.count > 0 }})", ownedOnly) { ownedOnly = true }
+                                        }
                                         GlassSearchField(q, { q = it }, "Search ${snapshot.items.size} items/weapons/armors...")
                                         val filtered = snapshot.items.filter {
-                                            q.isBlank() || it.name.contains(q, true) || it.id.toString() == q.trim()
-                                        }.take(60)
+                                            (!ownedOnly || it.count > 0) &&
+                                                (q.isBlank() || it.name.contains(q, true) || it.id.toString() == q.trim())
+                                        }.take(150)
                                         if (filtered.isEmpty()) {
                                             GlassHint("No items loaded yet. Enter gameplay and tap Refresh (↻).")
                                         } else {
@@ -556,17 +562,27 @@ fun InGameMenuPopup(
 
                                     CheatSubTab.VARS -> {
                                         var showSwitches by remember { mutableStateOf(false) }
+                                        var activeOnly by remember { mutableStateOf(false) }
                                         var q by remember { mutableStateOf("") }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
                                             GlassChip("Variables (${snapshot.variables.size})", !showSwitches) { showSwitches = false }
                                             GlassChip("Switches (${snapshot.switches.size})", showSwitches) { showSwitches = true }
+                                            GlassChip(if (showSwitches) "ON Only" else "Non-Zero", activeOnly) { activeOnly = !activeOnly }
                                         }
-                                        GlassSearchField(q, { q = it }, "Filter by name or ID...")
+                                        GlassSearchField(q, { q = it }, "Filter by name, value, or ID...")
                                         if (!showSwitches) {
-                                            snapshot.variables
-                                                .filter { q.isBlank() || it.name.contains(q, true) || it.id.toString().contains(q.trim()) }
-                                                .take(50)
-                                                .forEach { v ->
+                                            val filteredVars = snapshot.variables.filter { v ->
+                                                val matchesActive = !activeOnly || (v.value != "0" && v.value.isNotBlank()) || v.locked
+                                                val matchesQ = q.isBlank() || v.name.contains(q, true) || v.value.contains(q, true) || v.id.toString().contains(q.trim())
+                                                matchesActive && matchesQ
+                                            }.take(200)
+                                            if (filteredVars.isEmpty()) {
+                                                GlassHint("No matching variables. Enter gameplay and tap Refresh (↻) above.")
+                                            }
+                                            filteredVars.forEach { v ->
                                                     var valText by remember(v.id, v.value) { mutableStateOf(v.value) }
                                                     LiveValueRow(
                                                         tag = "V#${v.id}",
@@ -585,16 +601,22 @@ fun InGameMenuPopup(
                                                     }
                                                 }
                                         } else {
-                                            GlassCardGroup {
-                                                snapshot.switches
-                                                    .filter { q.isBlank() || it.name.contains(q, true) || it.id.toString().contains(q.trim()) }
-                                                    .take(50)
-                                                    .forEachIndexed { i, sw ->
+                                            val filteredSw = snapshot.switches.filter { sw ->
+                                                val matchesActive = !activeOnly || sw.value
+                                                val matchesQ = q.isBlank() || sw.name.contains(q, true) || sw.id.toString().contains(q.trim())
+                                                matchesActive && matchesQ
+                                            }.take(200)
+                                            if (filteredSw.isEmpty()) {
+                                                GlassHint("No matching switches. Enter gameplay and tap Refresh (↻) above.")
+                                            } else {
+                                                GlassCardGroup {
+                                                    filteredSw.forEachIndexed { i, sw ->
                                                         if (i > 0) HorizontalDivider(color = GlassBorder)
                                                         GlassSwitchRow("S#${sw.id} · ${sw.name}", if (sw.value) "ON" else "OFF", sw.value) { next ->
                                                             scope.launch { controller.setSwitch(sw.id, next); refreshSnapshot("S#${sw.id} = $next") }
                                                         }
                                                     }
+                                                }
                                             }
                                         }
                                     }
