@@ -26,10 +26,31 @@ data class AppPreferences(
     val renpyHardwareVideo: Boolean = true,
     val renpyDevConsole: Boolean = true,
     val renpyAutoSaveOnPause: Boolean = true,
-    val renpyIsolatedSaves: Boolean = true
+    val renpyIsolatedSaves: Boolean = true,
+    // Frame Generation & Display Telemetry
+    val frameGenMode: Int = 0, // 0=OFF, 1=2X SMOOTH, 2=MAX 120HZ
+    val showFpsHud: Boolean = false
 )
 
 class SettingsStore(private val context: Context) {
+    private val fgPrefs by lazy {
+        context.getSharedPreferences("rpgforge_framegen_prefs", Context.MODE_PRIVATE)
+    }
+
+    /** Multi-process safe synchronous Frame Gen mode (0=OFF, 1=2X, 2=120HZ) for isolated engine processes. */
+    var frameGenMode: Int
+        get() = fgPrefs.getInt("frame_gen_mode", 0).coerceIn(0, 2)
+        set(value) {
+            fgPrefs.edit().putInt("frame_gen_mode", value.coerceIn(0, 2)).apply()
+        }
+
+    /** Multi-process safe synchronous FPS HUD toggle for isolated engine processes. */
+    var showFpsHud: Boolean
+        get() = fgPrefs.getBoolean("show_fps_hud", false)
+        set(value) {
+            fgPrefs.edit().putBoolean("show_fps_hud", value).apply()
+        }
+
     private object Keys {
         val VIEW_MODE = stringPreferencesKey("view_mode")
         val CASE_INSENSITIVE_VFS = booleanPreferencesKey("case_insensitive_vfs")
@@ -45,6 +66,8 @@ class SettingsStore(private val context: Context) {
         val RENPY_DEV_CONSOLE = booleanPreferencesKey("renpy_dev_console")
         val RENPY_AUTOSAVE_PAUSE = booleanPreferencesKey("renpy_autosave_pause")
         val RENPY_ISOLATED_SAVES = booleanPreferencesKey("renpy_isolated_saves")
+        val FRAME_GEN_MODE = androidx.datastore.preferences.core.intPreferencesKey("frame_gen_mode")
+        val SHOW_FPS_HUD = booleanPreferencesKey("show_fps_hud")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.dataStore.data.map { prefs ->
@@ -70,7 +93,9 @@ class SettingsStore(private val context: Context) {
             renpyHardwareVideo = prefs[Keys.RENPY_HW_VIDEO] ?: true,
             renpyDevConsole = prefs[Keys.RENPY_DEV_CONSOLE] ?: true,
             renpyAutoSaveOnPause = prefs[Keys.RENPY_AUTOSAVE_PAUSE] ?: true,
-            renpyIsolatedSaves = prefs[Keys.RENPY_ISOLATED_SAVES] ?: true
+            renpyIsolatedSaves = prefs[Keys.RENPY_ISOLATED_SAVES] ?: true,
+            frameGenMode = prefs[Keys.FRAME_GEN_MODE] ?: 0,
+            showFpsHud = prefs[Keys.SHOW_FPS_HUD] ?: false
         )
     }
 
@@ -82,7 +107,14 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[Keys.RENPY_RENDERER] = renderer }
     }
 
+    suspend fun setFrameGenMode(mode: Int) {
+        val clamped = mode.coerceIn(0, 2)
+        frameGenMode = clamped
+        context.dataStore.edit { it[Keys.FRAME_GEN_MODE] = clamped }
+    }
+
     suspend fun updateBoolean(key: String, value: Boolean) {
+        if (key == "show_fps_hud") showFpsHud = value
         context.dataStore.edit { prefs ->
             when (key) {
                 "case_insensitive_vfs" -> prefs[Keys.CASE_INSENSITIVE_VFS] = value
@@ -97,6 +129,7 @@ class SettingsStore(private val context: Context) {
                 "renpy_dev_console" -> prefs[Keys.RENPY_DEV_CONSOLE] = value
                 "renpy_autosave_pause" -> prefs[Keys.RENPY_AUTOSAVE_PAUSE] = value
                 "renpy_isolated_saves" -> prefs[Keys.RENPY_ISOLATED_SAVES] = value
+                "show_fps_hud" -> prefs[Keys.SHOW_FPS_HUD] = value
             }
         }
     }

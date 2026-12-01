@@ -4,6 +4,8 @@
 }
 -keep class com.rpgforge.app.engine.rgss.RgssNativeBridge { *; }
 -keep class com.rpgforge.app.engine.easyrpg.EasyRpgNativeBridge { *; }
+-keep class com.rpgforge.app.engine.shared.FrameGenEngine { *; }
+-keep class com.rpgforge.app.engine.shared.NativeMemoryScanner { *; }
 
 # Keep ALL JNI / SDL2 / RAPT / pyjnius classes intact in Release R8 builds!
 -keep class org.libsdl.app.** { *; }

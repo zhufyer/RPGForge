@@ -51,17 +51,23 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.rpgforge.app.core.model.ScreenRotationMode
 import com.rpgforge.app.core.storage.EngineModuleId
+import com.rpgforge.app.core.storage.SettingsStore
+import com.rpgforge.app.engine.shared.FrameGenEngine
+import com.rpgforge.app.engine.shared.FrameGenMode
+import com.rpgforge.app.engine.shared.FrameGenStats
 import com.rpgforge.app.ui.ingame.CustomizableGamepadOverlay
 import com.rpgforge.app.ui.ingame.ExitGameConfirmDialog
 import com.rpgforge.app.ui.ingame.FloatingGamepadButton
 import com.rpgforge.app.ui.ingame.GameStartingOverlay
 import com.rpgforge.app.ui.ingame.GamepadLayoutConfig
 import com.rpgforge.app.ui.ingame.InGameMenuPopup
+import com.rpgforge.app.ui.ingame.LiveFrameGenHud
 import com.rpgforge.app.ui.ingame.VisualKeyboardOverlay
 import com.rpgforge.app.ui.theme.M3OnPrimary
 import com.rpgforge.app.ui.theme.M3Primary
 import com.rpgforge.app.ui.theme.RpgForgeTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -89,6 +95,9 @@ class WebRuntimeActivity : ComponentActivity() {
     private var showExitConfirm by mutableStateOf(false)
     private var compatOptions by mutableStateOf(WebCompatOptions())
     private var rotationMode by mutableStateOf(ScreenRotationMode.LANDSCAPE)
+    private var frameGenMode by mutableStateOf(FrameGenMode.OFF)
+    private var showFpsHud by mutableStateOf(false)
+    private var liveFgStats by mutableStateOf(FrameGenStats())
 
     private var savedGamepadConfig by mutableStateOf(GamepadLayoutConfig.defaultConfig())
     private var activeGamepadConfig by mutableStateOf(GamepadLayoutConfig.defaultConfig())
@@ -103,6 +112,11 @@ class WebRuntimeActivity : ComponentActivity() {
             }
         }
         enableImmersiveMode()
+
+        val settingsStore = SettingsStore(this)
+        frameGenMode = FrameGenMode.fromCode(settingsStore.frameGenMode)
+        showFpsHud = settingsStore.showFpsHud
+        FrameGenEngine.applyHighRefreshRate(this, frameGenMode)
 
         val gameTitle = intent.getStringExtra(EXTRA_TITLE) ?: "RPG Maker Game"
         val rawRootPath = intent.getStringExtra(EXTRA_ROOT_PATH) ?: run { finish(); return }
@@ -131,7 +145,12 @@ class WebRuntimeActivity : ComponentActivity() {
         val controller = WebLiveController(
             webViewProvider = { webView },
             onRestart = { webView?.loadUrl(requestHandler?.entryUrl ?: "https://${VirtualWebRequestHandler.BASE_DOMAIN}/index.html") },
-            onExit = { exitCleanly() }
+            onExit = { exitCleanly() },
+            onFrameGenModeChanged = { mode ->
+                frameGenMode = mode
+                settingsStore.frameGenMode = mode.code
+                FrameGenEngine.applyHighRefreshRate(this, mode)
+            }
         )
 
         setContent {
@@ -349,6 +368,26 @@ class WebRuntimeActivity : ComponentActivity() {
                                 )
                             }
 
+                            // Live FPS & Frame-Gen HUD + automatic Frame-Gen activation once game boots
+                            LaunchedEffect(readyToLoad, frameGenMode, showFpsHud) {
+                                if (!readyToLoad) return@LaunchedEffect
+                                delay(900)
+                                controller.setFrameGenMode(frameGenMode)
+                                while (showFpsHud || frameGenMode != FrameGenMode.OFF) {
+                                    liveFgStats = controller.getFrameGenStats()
+                                    delay(800)
+                                }
+                            }
+
+                            if (showFpsHud && !menuOpen && !editGamepadMode) {
+                                LiveFrameGenHud(
+                                    stats = liveFgStats,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(start = 12.dp, top = 10.dp)
+                                )
+                            }
+
                             // Transparent right-corner floating gamepad menu trigger
                             if (!menuOpen && !editGamepadMode) {
                                 FloatingGamepadButton(onClick = {
@@ -367,6 +406,17 @@ class WebRuntimeActivity : ComponentActivity() {
                                     touchControlsVisible = showTouchControls,
                                     visualKeyboardVisible = showVisualKeyboard,
                                     runtimeLogs = runtimeLogs,
+                                    frameGenMode = frameGenMode,
+                                    showFpsHud = showFpsHud,
+                                    onFrameGenModeChange = { mode ->
+                                        frameGenMode = mode
+                                        settingsStore.frameGenMode = mode.code
+                                        FrameGenEngine.applyHighRefreshRate(this@WebRuntimeActivity, mode)
+                                    },
+                                    onToggleFpsHud = { enabled ->
+                                        showFpsHud = enabled
+                                        settingsStore.showFpsHud = enabled
+                                    },
                                     onRotationChange = { mode ->
                                         rotationMode = mode
                                         applyRotation(mode)

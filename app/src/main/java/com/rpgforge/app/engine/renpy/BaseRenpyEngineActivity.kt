@@ -39,8 +39,13 @@ import com.rpgforge.app.core.model.EngineType
 import com.rpgforge.app.core.storage.EngineModuleId
 import com.rpgforge.app.core.storage.ModuleManager
 import com.rpgforge.app.core.storage.SafPathResolver
+import com.rpgforge.app.core.storage.SettingsStore
+import com.rpgforge.app.engine.shared.FrameGenEngine
+import com.rpgforge.app.engine.shared.FrameGenMode
+import com.rpgforge.app.engine.shared.FrameGenStats
 import com.rpgforge.app.engine.shared.NativeDrawerAction
 import com.rpgforge.app.engine.shared.NativeDrawerCallbacks
+import com.rpgforge.app.engine.shared.NativeFrameGenController
 import com.rpgforge.app.engine.shared.NativeGameOverlayHelper
 import org.json.JSONArray
 import org.json.JSONObject
@@ -69,6 +74,10 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     private var quickBarView: View? = null
     private var menuFabView: View? = null
     private var activeDrawerView: View? = null
+    private var nativeFrameGen: NativeFrameGenController? = null
+    private var currentFrameGenMode: FrameGenMode = FrameGenMode.OFF
+    @Volatile
+    private var latestFrameGenStats: FrameGenStats = FrameGenStats()
     private val uiHandler = Handler(Looper.getMainLooper())
     private val bridgeExecutor = Executors.newSingleThreadExecutor()
     @Volatile
@@ -520,6 +529,8 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { nativeFrameGen?.stop() }
+        nativeFrameGen = null
         uiHandler.removeCallbacksAndMessages(null)
         runCatching { bridgeExecutor.shutdownNow() }
         super.onDestroy()
@@ -826,7 +837,25 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     NativeDrawerAction("Unlock Rollback Everywhere", "Force-enable dialogue rollback", "ROLL") { triggerRenpyAction("unlock_rollback", showToast = true) },
                     NativeDrawerAction("Developer Console", "Open live Ren'Py script console", "CON") { triggerRenpyAction("console", showToast = true) }
                 ),
-                onBuildDataTab = { container, _ -> buildRenpyDataEditorTab(container) }
+                onBuildDataTab = { container, _ -> buildRenpyDataEditorTab(container) },
+                frameGenMode = { currentFrameGenMode },
+                frameGenStats = { latestFrameGenStats },
+                onSelectFrameGenMode = { mode ->
+                    currentFrameGenMode = mode
+                    SettingsStore(this).frameGenMode = mode.code
+                    FrameGenEngine.applyHighRefreshRate(this, mode)
+                    val host = mFrameLayout
+                    if (host != null) {
+                        val ctrl = nativeFrameGen ?: NativeFrameGenController(
+                            activity = this,
+                            targetSurfaceViewProvider = { mSurface },
+                            overlayContainer = host,
+                            onTelemetry = { st -> latestFrameGenStats = st }
+                        ).also { nativeFrameGen = it }
+                        ctrl.setMode(mode)
+                    }
+                    Toast.makeText(this, "Frame Gen: ${mode.title}", Toast.LENGTH_SHORT).show()
+                }
             )
         )
     }

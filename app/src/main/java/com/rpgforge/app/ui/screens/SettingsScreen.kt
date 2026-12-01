@@ -73,6 +73,7 @@ fun SettingsScreen(
     onTogglePreference: (String, Boolean) -> Unit,
     onViewModeChange: (LibraryViewMode) -> Unit,
     onRenpyRendererChange: (String) -> Unit,
+    onFrameGenModeChange: (Int) -> Unit = {},
     onImportRtp: (String) -> Unit,
     onRequestStoragePermission: () -> Unit,
     onOpenModulesTab: () -> Unit
@@ -181,6 +182,56 @@ fun SettingsScreen(
             }
 
             item {
+                SettingsGroupCard(title = "FRAME GENERATION // OPTICAL FLOW") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Default Interpolation Mode",
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Synthesizes motion-compensated intermediate frames & unlocks 90/120Hz display refresh",
+                            color = M3OnSurfaceVariant,
+                            fontSize = 11.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0 to "OFF", 1 to "2× GEN", 2 to "120HZ MAX").forEach { (code, label) ->
+                                val active = prefs.frameGenMode == code
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(ForgeButtonShape)
+                                        .background(if (active) M3Primary else SurfaceContainer)
+                                        .border(1.dp, if (active) Color.White else M3OutlineVariant, ForgeButtonShape)
+                                        .clickable { onFrameGenModeChange(code) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        label,
+                                        color = if (active) M3OnPrimary else M3OnSurfaceVariant,
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    CardDivider()
+                    SettingsSwitchRow(
+                        "Live FPS & Frame-Gen HUD",
+                        "Display real BASE → OUTPUT FPS telemetry counter in-game",
+                        prefs.showFpsHud
+                    ) { onTogglePreference("show_fps_hud", it) }
+                }
+            }
+
+            item {
                 SettingsGroupCard(title = "REN'PY ENGINE // 8.5 · 7.7") {
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Graphics Renderer", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
@@ -219,7 +270,7 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsGroupCard(title = "RPG MAKER RUNTIME // v1.0.0") {
+                SettingsGroupCard(title = "RPG MAKER RUNTIME // v1.1.0") {
                     SettingsSwitchRow("Case-Insensitive VFS", "Resolve Windows asset casing & Unicode differences", prefs.caseInsensitiveVfs) { onTogglePreference("case_insensitive_vfs", it) }
                     CardDivider()
                     SettingsSwitchRow("NW.js & Node.js Compatibility Shim", "Emulates fs, path, nw.App & DKTools_Localization", prefs.nwjsShimEnabled) { onTogglePreference("nwjs_shim", it) }
@@ -238,7 +289,7 @@ fun SettingsScreen(
             item {
                 SettingsGroupCard(title = "LIBRARY LAYOUT") {
                     Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(LibraryViewMode.GRID_5 to "5-COL GRID", LibraryViewMode.LIST to "LIST VIEW").forEach { (mode, label) ->
+                        listOf(LibraryViewMode.GRID_5 to "4-COL GRID", LibraryViewMode.LIST to "LIST VIEW").forEach { (mode, label) ->
                             val active = if (mode == LibraryViewMode.LIST) prefs.viewMode == LibraryViewMode.LIST else prefs.viewMode != LibraryViewMode.LIST
                             Box(
                                 modifier = Modifier

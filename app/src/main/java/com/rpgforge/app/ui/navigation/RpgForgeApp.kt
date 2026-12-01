@@ -393,6 +393,7 @@ fun RpgForgeApp(
                         onTogglePreference = { key, value -> scope.launch { settingsStore.updateBoolean(key, value) } },
                         onViewModeChange = { mode -> scope.launch { settingsStore.setViewMode(mode) } },
                         onRenpyRendererChange = { renderer -> scope.launch { settingsStore.setRenpyRenderer(renderer) } },
+                        onFrameGenModeChange = { mode -> scope.launch { settingsStore.setFrameGenMode(mode) } },
                         onImportRtp = { rtpId -> pendingRtpId = rtpId; zipRtpPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
                         onRequestStoragePermission = { context.startActivity(SafPathResolver.createAllFilesPermissionIntent(context)) },
                         onOpenModulesTab = { activeTab = RootTab.MODULES }

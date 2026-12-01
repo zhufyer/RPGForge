@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zhufyer/RPGForge/releases/download/v1.0.0/RPGForge-v1.0.0.apk">
-    <img src="https://img.shields.io/badge/DOWNLOAD-RPGFORGE%20v1.0.0-FFFFFF?style=for-the-badge&logo=android&logoColor=060609&labelColor=14141C" alt="Download RPGForge v1.0.0" />
+  <a href="https://github.com/zhufyer/RPGForge/releases/download/v1.1.0/RPGForge-v1.1.0.apk">
+    <img src="https://img.shields.io/badge/DOWNLOAD-RPGFORGE%20v1.1.0-FFFFFF?style=for-the-badge&logo=android&logoColor=060609&labelColor=14141C" alt="Download RPGForge v1.1.0" />
   </a>
   <img src="https://img.shields.io/badge/ANDROID-8.0%2B-D4D4DE?style=for-the-badge&labelColor=0A0A0F" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/ARCH-ARM64%20%2F%2F%20ARMV7-A6A6B4?style=for-the-badge&labelColor=0A0A0F" alt="ARM64 // ARMv7" />
@@ -48,7 +48,7 @@
 
 ## `//` QUICK START
 
-1. **Install** — Download **`RPGForge-v1.0.0.apk`** from [Releases](https://github.com/zhufyer/RPGForge/releases/tag/v1.0.0) and install on Android 8.0+.
+1. **Install** — Download **`RPGForge-v1.1.0.apk`** from [Releases](https://github.com/zhufyer/RPGForge/releases/tag/v1.1.0) and install on Android 8.0+.
 2. **Grant Storage** — Allow All Files Access so RPGForge can scan folders and isolate saves cleanly.
 3. **Import Games** — Tap **AUTO-SCAN** or **IMPORT** to register any RPG Maker, Ren'Py, or Godot project (including packed `.exe` packages).
 4. **Launch** — Tap any game tile; if its engine module isn't installed yet, RPGForge downloads, verifies, and launches automatically.
@@ -57,5 +57,5 @@
 
 <p align="center">
   <img src="assets/logo-rpgforge.svg" width="56" alt="RPGForge Isometric Hex Emblem" /><br/>
-  <sub><strong>RPGFORGE</strong> · v1.0.0 · <a href="https://github.com/zhufyer/RPGForge/releases/tag/v1.0.0">Releases</a> · <a href="LICENSE">License</a></sub>
+  <sub><strong>RPGFORGE</strong> · v1.1.0 · <a href="https://github.com/zhufyer/RPGForge/releases/tag/v1.1.0">Releases</a> · <a href="LICENSE">License</a></sub>
 </p>

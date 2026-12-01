@@ -142,7 +142,7 @@ data class PendingManualPick(
 )
 
 enum class LibraryCategoryTab(val label: String) {
-    ALL("All Games"),
+    ALL("All"),
     RPG_MAKER("RPG Maker"),
     RENPY("Ren'Py"),
     GODOT("Godot")
@@ -216,79 +216,60 @@ fun LibraryScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(AmoledBackground)) {
+        // Clean Top Category Bar + Single Compact "+" Import Trigger (zero clutter, zero clipping)
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LibraryCategoryTab.entries.forEach { tab ->
                     val selected = activeCategory == tab
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clickable { activeCategory = tab }.padding(vertical = 2.dp)
+                        modifier = Modifier
+                            .clickable { activeCategory = tab }
+                            .padding(vertical = 2.dp)
                     ) {
                         Text(
                             text = tab.label,
                             color = if (selected) Color.White else M3OnSurfaceVariant,
-                            fontSize = 17.sp,
+                            fontSize = 15.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Spacer(Modifier.height(5.dp))
                         Box(
-                            modifier = Modifier.width(22.dp).height(2.5.dp).clip(ForgeSharpRect)
+                            modifier = Modifier
+                                .width(20.dp)
+                                .height(2.dp)
+                                .clip(ForgeSharpRect)
                                 .background(if (selected) Color.White else Color.Transparent)
                         )
                     }
                 }
             }
 
+            Spacer(Modifier.width(8.dp))
+
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .clip(ForgeChipShape)
-                    .background(SurfaceContainer)
-                    .border(1.dp, ForgeSubtleBevelBrush, ForgeChipShape)
-                    .clickable(onClick = onPickFolderDirectManual),
+                    .background(Color.White)
+                    .clickable { showImportSheet = true },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = "Open Game Folder", tint = Color.White, modifier = Modifier.size(19.dp))
+                Icon(Icons.Rounded.Add, contentDescription = "Add or Scan Games", tint = M3OnPrimary, modifier = Modifier.size(20.dp))
             }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            GameHubActionTile(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.TravelExplore,
-                iconTint = Color.White,
-                label = "Auto-Scan",
-                badge = null,
-                onClick = onPickFolderScanAll
-            )
-            GameHubActionTile(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Extension,
-                iconTint = Color(0xFFD4D4DE),
-                label = "Modules",
-                badge = "$installedModuleCount/${EngineModuleId.entries.size}",
-                badgeReady = installedModuleCount == EngineModuleId.entries.size,
-                onClick = onOpenModulesTab
-            )
-            GameHubActionTile(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Add,
-                iconTint = Color.White,
-                label = "Import",
-                badge = null,
-                onClick = { showImportSheet = true }
-            )
         }
 
         if (!hasStoragePermission) {
@@ -325,13 +306,35 @@ fun LibraryScreen(
             }
         }
 
+        // Compact Library Control Strip (zero clipping on narrow screens)
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("My Games", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(8.dp))
-            Text("${filtered.size} ${if (filtered.size == 1) "game" else "games"}", color = M3OnSurfaceVariant, fontSize = 13.sp)
+            Text(
+                "LIBRARY",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.2.sp
+            )
+            Spacer(Modifier.width(7.dp))
+            Box(
+                modifier = Modifier
+                    .clip(ForgeMicroCutShape)
+                    .background(SurfaceContainerHigh)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    "${filtered.size}",
+                    color = M3OnSurfaceVariant,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Spacer(Modifier.weight(1f))
 
             SmallPillIconButton(
@@ -342,13 +345,13 @@ fun LibraryScreen(
                     if (!showSearchBar) onSearchChange("")
                 }
             )
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(6.dp))
 
             SmallPillIconButton(
                 icon = if (viewMode == LibraryViewMode.LIST) {
                     Icons.AutoMirrored.Rounded.FormatListBulleted
                 } else {
-                    Icons.Rounded.Apps
+                    Icons.Rounded.GridView
                 },
                 active = false,
                 onClick = {
@@ -357,7 +360,7 @@ fun LibraryScreen(
                     )
                 }
             )
-            Spacer(Modifier.width(7.dp))
+            Spacer(Modifier.width(6.dp))
 
             Row(
                 modifier = Modifier
@@ -366,12 +369,20 @@ fun LibraryScreen(
                     .background(SurfaceContainer)
                     .border(1.dp, M3OutlineVariant, ForgeButtonShape)
                     .clickable(onClick = onToggleSort)
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Sort, null, tint = M3OnSurfaceVariant, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(if (sortMode == LibrarySortMode.RECENT) "Recently Played" else "Name A–Z", color = M3OnSurface, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                Icon(Icons.AutoMirrored.Rounded.Sort, null, tint = M3OnSurfaceVariant, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (sortMode == LibrarySortMode.RECENT) "RECENT" else "A–Z",
+                    color = M3OnSurface,
+                    fontFamily = JetBrainsMonoFamily,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
 
@@ -424,11 +435,11 @@ fun LibraryScreen(
                 }
                 else -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(5),
+                        columns = GridCells.Fixed(4),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 22.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(filtered, key = { it.id }) { game ->
                             val modReady = moduleStates[game.engineType.requiredModule] is ModuleInstallPhase.Installed
@@ -957,34 +968,36 @@ private fun GameHubGrid5Card(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(6.dp)
-                    .clip(ForgeDiamondShape)
-                    .background(if (moduleInstalled) ForgeEmerald else M3OnSurfaceVariant.copy(alpha = 0.45f))
-            )
+            if (!moduleInstalled) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(7.dp)
+                        .clip(ForgeDiamondShape)
+                        .background(ForgeAmber)
+                )
+            }
 
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(3.dp)
+                    .padding(4.dp)
                     .clip(ForgeMicroCutShape)
                     .background(Color(0xDD060609))
                     .padding(2.dp)
             ) {
-                EngineHybridBadgeIcon(engineType = game.engineType, size = 13.dp)
+                EngineHybridBadgeIcon(engineType = game.engineType, size = 14.dp)
             }
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
 
         Text(
-            text = game.title,
+            text = game.title.replace('_', ' ').replace(Regex("\\s+"), " ").trim(),
             color = Color.White,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
+            fontSize = 11.sp,
+            lineHeight = 13.5.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
             maxLines = 2,

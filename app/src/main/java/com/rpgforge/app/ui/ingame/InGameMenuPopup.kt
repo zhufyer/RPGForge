@@ -84,16 +84,23 @@ import com.rpgforge.app.core.model.AudioControlState
 import com.rpgforge.app.core.model.LiveCheatFlags
 import com.rpgforge.app.core.model.LiveGameSnapshot
 import com.rpgforge.app.core.model.ScreenRotationMode
+import com.rpgforge.app.engine.shared.FrameGenMode
+import com.rpgforge.app.engine.shared.FrameGenStats
+import com.rpgforge.app.engine.shared.ScannerEntry
+import com.rpgforge.app.engine.shared.ScannerResponse
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class DrawerTab(val label: String, val icon: ImageVector) {
     CONTROLS("Controls", Icons.Rounded.SportsEsports),
-    PERFORMANCE("Performance", Icons.Rounded.MonitorHeart),
-    CHEATS("Cheats", Icons.Rounded.Bolt),
+    PERFORMANCE("Frame Gen", Icons.Rounded.MonitorHeart),
+    CHEATS("Cheat Engine", Icons.Rounded.Bolt),
     SETTINGS("Settings", Icons.Rounded.Settings)
 }
 
 private enum class CheatSubTab(val label: String) {
+    SCANNER("Search"),
+    FROZEN("Frozen"),
     QUICK("Quick"),
     PARTY("Party"),
     ITEMS("Items"),
@@ -124,6 +131,10 @@ fun InGameMenuPopup(
     touchControlsVisible: Boolean,
     visualKeyboardVisible: Boolean = false,
     runtimeLogs: List<String>,
+    frameGenMode: FrameGenMode = FrameGenMode.OFF,
+    showFpsHud: Boolean = false,
+    onFrameGenModeChange: (FrameGenMode) -> Unit = {},
+    onToggleFpsHud: (Boolean) -> Unit = {},
     onRotationChange: (ScreenRotationMode) -> Unit,
     onToggleTouchControls: (Boolean) -> Unit,
     onToggleVisualKeyboard: (Boolean) -> Unit = {},
@@ -134,7 +145,7 @@ fun InGameMenuPopup(
 ) {
     val scope = rememberCoroutineScope()
     var activeTab by remember { mutableStateOf(DrawerTab.CONTROLS) }
-    var cheatSubTab by remember { mutableStateOf(CheatSubTab.QUICK) }
+    var cheatSubTab by remember { mutableStateOf(CheatSubTab.SCANNER) }
     var showExitModal by remember { mutableStateOf(false) }
 
     var audioState by remember { mutableStateOf(AudioControlState()) }
@@ -144,9 +155,24 @@ fun InGameMenuPopup(
     var consoleInput by remember { mutableStateOf("\$gameParty.gainGold(50000)") }
     var consoleOutput by remember { mutableStateOf("Ready for live evaluation.") }
 
+    // Frame Generation telemetry state
+    var fgStats by remember { mutableStateOf(FrameGenStats(mode = frameGenMode)) }
+
+    // GameGuardian-style Scanner & Freeze Watchlist state
+    var ggQuery by remember { mutableStateOf("") }
+    var ggType by remember { mutableStateOf("AUTO") }
+    var ggResponse by remember { mutableStateOf(ScannerResponse()) }
+    var ggFrozenList by remember { mutableStateOf<List<ScannerEntry>>(emptyList()) }
+    var ggBatchEditVal by remember { mutableStateOf("") }
+    var ggShowBatchEdit by remember { mutableStateOf(false) }
+    var ggEditingId by remember { mutableStateOf<String?>(null) }
+    var ggEditingVal by remember { mutableStateOf("") }
+    var ggBusy by remember { mutableStateOf(false) }
+
     fun refreshSnapshot(note: String? = null) {
         scope.launch {
             snapshot = controller.fetchSnapshot()
+            ggFrozenList = controller.ggGetFrozen()
             if (note != null) feedbackToast = note
         }
     }
@@ -154,6 +180,16 @@ fun InGameMenuPopup(
     LaunchedEffect(activeTab, cheatSubTab) {
         if (activeTab == DrawerTab.CHEATS) {
             snapshot = controller.fetchSnapshot()
+            ggFrozenList = controller.ggGetFrozen()
+        }
+    }
+
+    LaunchedEffect(activeTab, frameGenMode) {
+        if (activeTab == DrawerTab.PERFORMANCE) {
+            while (true) {
+                fgStats = controller.getFrameGenStats()
+                delay(700)
+            }
         }
     }
 
@@ -383,28 +419,121 @@ fun InGameMenuPopup(
                                 val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
                                 val maxMb = rt.maxMemory() / (1024 * 1024)
 
+                                // 1. Real Optical-Flow Frame Generation Engine
+                                GlassCardGroup {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    "OPTICAL-FLOW FRAME GEN",
+                                                    color = GlassTextPrimary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = 0.8.sp
+                                                )
+                                                Text(
+                                                    "Synthesizes motion-compensated intermediate frames",
+                                                    color = GlassTextMuted,
+                                                    fontSize = 10.5.sp
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(ForgeMicroCutShape)
+                                                    .background(if (frameGenMode != FrameGenMode.OFF) GlassCyan else Color(0xFF1F1F2B))
+                                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            ) {
+                                                Text(
+                                                    frameGenMode.shortLabel,
+                                                    color = if (frameGenMode != FrameGenMode.OFF) Color(0xFF060609) else GlassTextMuted,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = FontFamily.Monospace
+                                                )
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            FrameGenMode.entries.forEach { mode ->
+                                                val selected = frameGenMode == mode
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(ForgeChipShape)
+                                                        .background(if (selected) GlassCyan else Color(0xFF0B0B11))
+                                                        .border(1.dp, if (selected) GlassCyan else GlassBorder, ForgeChipShape)
+                                                        .clickable {
+                                                            onFrameGenModeChange(mode)
+                                                            scope.launch {
+                                                                fgStats = controller.setFrameGenMode(mode)
+                                                                feedbackToast = "Frame Gen: ${mode.title}"
+                                                            }
+                                                        }
+                                                        .padding(vertical = 8.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        mode.shortLabel,
+                                                        color = if (selected) Color(0xFF060609) else GlassTextPrimary,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        // Live Real-Time Telemetry Strip
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(ForgeButtonShape)
+                                                .background(Color(0xFF0A0A10))
+                                                .border(1.dp, GlassBorder, ForgeButtonShape)
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            TelemetryMetric("BASE", "${fgStats.baseFps} fps")
+                                            TelemetryMetric("OUTPUT", "${fgStats.outputFps} fps", highlight = frameGenMode != FrameGenMode.OFF)
+                                            TelemetryMetric("+GEN", "+${fgStats.generatedFps}", highlight = fgStats.generatedFps > 0)
+                                            TelemetryMetric("FLOW", "${fgStats.motionPx}px")
+                                        }
+                                    }
+                                    HorizontalDivider(color = GlassBorder)
+                                    GlassSwitchRow(
+                                        title = "Show Live FPS / Frame-Gen HUD",
+                                        subtitle = "Pin monochrome BASE → OUTPUT counter on screen",
+                                        checked = showFpsHud,
+                                        onCheckedChange = onToggleFpsHud
+                                    )
+                                }
+
+                                // 2. Speedhack (GameGuardian-style presets + slider)
                                 GlassCardGroup {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Engine Runtime", color = GlassTextMuted, fontSize = 12.sp)
-                                            Text("RPG Maker ($engineLabel)", color = GlassTextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("Speedhack", color = GlassTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            Text("${"%.1f".format(cheatFlags.gameSpeed)}×", color = GlassCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                                         }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Process Memory", color = GlassTextMuted, fontSize = 12.sp)
-                                            Text("$usedMb MB / $maxMb MB", color = GlassCyan, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Runtime Logs", color = GlassTextMuted, fontSize = 12.sp)
-                                            Text("${runtimeLogs.size} events", color = GlassTextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                }
-
-                                GlassCardGroup {
-                                    Column(Modifier.padding(12.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Game Speed", color = GlassTextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                                            Text("${"%.1f".format(cheatFlags.gameSpeed)}x", color = GlassCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            listOf(0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f).forEach { spd ->
+                                                GlassChip(
+                                                    label = "${if (spd == spd.toInt().toFloat()) spd.toInt().toString() else spd.toString()}×",
+                                                    selected = kotlin.math.abs(cheatFlags.gameSpeed - spd) < 0.05f
+                                                ) {
+                                                    cheatFlags = cheatFlags.copy(gameSpeed = spd)
+                                                    scope.launch { controller.setGameSpeed(spd) }
+                                                }
+                                            }
                                         }
                                         Slider(
                                             value = cheatFlags.gameSpeed,
@@ -420,6 +549,20 @@ fun InGameMenuPopup(
                                                 inactiveTrackColor = Color(0xFF242430)
                                             )
                                         )
+                                    }
+                                }
+
+                                // 3. Runtime Diagnostics
+                                GlassCardGroup {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Runtime", color = GlassTextMuted, fontSize = 11.5.sp)
+                                            Text(engineLabel, color = GlassTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Heap Memory", color = GlassTextMuted, fontSize = 11.5.sp)
+                                            Text("$usedMb MB / $maxMb MB", color = GlassCyan, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                        }
                                     }
                                 }
 
@@ -444,11 +587,263 @@ fun InGameMenuPopup(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     CheatSubTab.entries.forEach { st ->
-                                        GlassChip(st.label, selected = cheatSubTab == st) { cheatSubTab = st }
+                                        val label = if (st == CheatSubTab.FROZEN && ggFrozenList.isNotEmpty()) {
+                                            "${st.label} (${ggFrozenList.size})"
+                                        } else {
+                                            st.label
+                                        }
+                                        GlassChip(label, selected = cheatSubTab == st) { cheatSubTab = st }
                                     }
                                 }
 
                                 when (cheatSubTab) {
+                                    CheatSubTab.SCANNER -> {
+                                        // GameGuardian-Style Search / Refine / Batch-Edit / Freeze Console
+                                        GlassCardGroup {
+                                            Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                GlassSearchField(
+                                                    value = ggQuery,
+                                                    onChange = { ggQuery = it },
+                                                    placeholder = "Enter value (e.g. gold, HP, item count)…"
+                                                )
+
+                                                // Data Type Selector Row
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    listOf("AUTO", "DWORD", "FLOAT", "VAR", "ITEM").forEach { tf ->
+                                                        GlassChip(tf, selected = ggType == tf) { ggType = tf }
+                                                    }
+                                                }
+
+                                                // Primary GG Actions: NEW SCAN · REFINE · FUZZY · RESET
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    GgPrimaryButton(
+                                                        label = if (ggBusy) "…" else "NEW SCAN",
+                                                        accent = true,
+                                                        modifier = Modifier.weight(1.2f)
+                                                    ) {
+                                                        if (ggBusy) return@GgPrimaryButton
+                                                        ggBusy = true
+                                                        scope.launch {
+                                                            ggResponse = controller.ggNewScan(ggQuery, ggType, "EXACT")
+                                                            ggBusy = false
+                                                            feedbackToast = "Found ${ggResponse.totalMatches} matches"
+                                                        }
+                                                    }
+                                                    GgPrimaryButton(
+                                                        label = "REFINE",
+                                                        accent = false,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        if (ggBusy) return@GgPrimaryButton
+                                                        ggBusy = true
+                                                        scope.launch {
+                                                            ggResponse = controller.ggRefineScan(ggQuery, "EXACT")
+                                                            ggBusy = false
+                                                            feedbackToast = "Refined → ${ggResponse.totalMatches}"
+                                                        }
+                                                    }
+                                                    GgPrimaryButton(
+                                                        label = "FUZZY",
+                                                        accent = false,
+                                                        modifier = Modifier.weight(0.9f)
+                                                    ) {
+                                                        if (ggBusy) return@GgPrimaryButton
+                                                        ggBusy = true
+                                                        scope.launch {
+                                                            ggResponse = controller.ggNewScan("", ggType, "FUZZY")
+                                                            ggBusy = false
+                                                            feedbackToast = "Fuzzy snapshot: ${ggResponse.totalMatches}"
+                                                        }
+                                                    }
+                                                    GgPrimaryButton(
+                                                        label = "CLR",
+                                                        accent = false,
+                                                        modifier = Modifier.weight(0.65f)
+                                                    ) {
+                                                        scope.launch {
+                                                            ggResponse = controller.ggResetScan()
+                                                            ggQuery = ""
+                                                            ggEditingId = null
+                                                            ggShowBatchEdit = false
+                                                        }
+                                                    }
+                                                }
+
+                                                // Fuzzy / Differential Refine Bar (appears when matches exist)
+                                                if (ggResponse.totalMatches > 0) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        listOf(
+                                                            "≠ CHG" to "CHANGED",
+                                                            "▲ INC" to "INCREASED",
+                                                            "▼ DEC" to "DECREASED",
+                                                            "≡ SAME" to "UNCHANGED"
+                                                        ).forEach { (lbl, cond) ->
+                                                            GlassChip(lbl) {
+                                                                if (ggBusy) return@GlassChip
+                                                                ggBusy = true
+                                                                scope.launch {
+                                                                    ggResponse = controller.ggRefineScan(ggQuery, cond)
+                                                                    ggBusy = false
+                                                                    feedbackToast = "$lbl → ${ggResponse.totalMatches}"
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Results Header + Edit-All Toggle
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (ggResponse.totalMatches == 0) "RESULTS · READY" else "RESULTS · ${ggResponse.totalMatches} FOUND",
+                                                color = GlassTextMuted,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.8.sp,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                            if (ggResponse.items.isNotEmpty()) {
+                                                GlassChip(if (ggShowBatchEdit) "Hide Edit All" else "Edit All", selected = ggShowBatchEdit) {
+                                                    ggShowBatchEdit = !ggShowBatchEdit
+                                                }
+                                            }
+                                        }
+
+                                        // Batch Edit-All Row
+                                        if (ggShowBatchEdit && ggResponse.items.isNotEmpty()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(ForgeButtonShape)
+                                                    .background(GlassCard)
+                                                    .border(1.dp, GlassCyan.copy(alpha = 0.45f), ForgeButtonShape)
+                                                    .padding(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                GlassInlineInput(ggBatchEditVal, { ggBatchEditVal = it }, "New value for all…", Modifier.weight(1f))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(ForgeMicroCutShape)
+                                                        .background(GlassCyan)
+                                                        .clickable {
+                                                            if (ggBatchEditVal.isNotBlank()) {
+                                                                scope.launch {
+                                                                    val n = controller.ggEditAll(ggBatchEditVal.trim())
+                                                                    ggResponse = controller.ggRefineScan("", "FUZZY")
+                                                                    ggShowBatchEdit = false
+                                                                    feedbackToast = "Edited $n values → ${ggBatchEditVal.trim()}"
+                                                                }
+                                                            }
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                ) {
+                                                    Text("APPLY ALL", color = Color(0xFF060609), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+
+                                        // Results List
+                                        if (ggResponse.items.isEmpty()) {
+                                            GlassHint("1. Enter a live number (e.g. Gold or HP) and tap NEW SCAN.\n2. Change it in-game, enter the new value (or tap ▲ INC / ▼ DEC), and tap REFINE.\n3. Tap any result to Edit or Lock (Freeze).")
+                                        } else {
+                                            ggResponse.items.take(40).forEach { entry ->
+                                                val isEditing = ggEditingId == entry.id
+                                                val isFrozen = entry.frozen || ggFrozenList.any { it.id == entry.id }
+                                                GgResultRow(
+                                                    entry = entry,
+                                                    isFrozen = isFrozen,
+                                                    isEditing = isEditing,
+                                                    editValue = ggEditingVal,
+                                                    onEditValueChange = { ggEditingVal = it },
+                                                    onStartEdit = {
+                                                        ggEditingId = if (isEditing) null else entry.id
+                                                        ggEditingVal = entry.value
+                                                    },
+                                                    onApplyEdit = {
+                                                        val nv = ggEditingVal.trim()
+                                                        if (nv.isNotEmpty()) {
+                                                            scope.launch {
+                                                                controller.ggEditValue(entry.id, nv)
+                                                                ggEditingId = null
+                                                                ggResponse = ggResponse.copy(
+                                                                    items = ggResponse.items.map {
+                                                                        if (it.id == entry.id) it.copy(value = nv) else it
+                                                                    }
+                                                                )
+                                                                feedbackToast = "${entry.label} = $nv"
+                                                            }
+                                                        }
+                                                    },
+                                                    onToggleFreeze = {
+                                                        val nextFreeze = !isFrozen
+                                                        val targetVal = if (isEditing && ggEditingVal.isNotBlank()) ggEditingVal.trim() else entry.value
+                                                        scope.launch {
+                                                            ggFrozenList = controller.ggSetFreeze(entry.copy(value = targetVal), nextFreeze)
+                                                            ggResponse = ggResponse.copy(
+                                                                items = ggResponse.items.map {
+                                                                    if (it.id == entry.id) it.copy(frozen = nextFreeze, value = targetVal) else it
+                                                                }
+                                                            )
+                                                            feedbackToast = if (nextFreeze) "Frozen ${entry.label} @ $targetVal" else "Unfroze ${entry.label}"
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    CheatSubTab.FROZEN -> {
+                                        if (ggFrozenList.isEmpty()) {
+                                            GlassHint("No frozen values yet.\nTap the lock icon on any Search result to pin its value continuously (120ms GameGuardian freeze loop).")
+                                        } else {
+                                            ggFrozenList.forEach { entry ->
+                                                val isEditing = ggEditingId == entry.id
+                                                GgResultRow(
+                                                    entry = entry,
+                                                    isFrozen = true,
+                                                    isEditing = isEditing,
+                                                    editValue = ggEditingVal,
+                                                    onEditValueChange = { ggEditingVal = it },
+                                                    onStartEdit = {
+                                                        ggEditingId = if (isEditing) null else entry.id
+                                                        ggEditingVal = entry.value
+                                                    },
+                                                    onApplyEdit = {
+                                                        val nv = ggEditingVal.trim()
+                                                        if (nv.isNotEmpty()) {
+                                                            scope.launch {
+                                                                ggFrozenList = controller.ggSetFreeze(entry.copy(value = nv), true)
+                                                                ggEditingId = null
+                                                                feedbackToast = "Updated freeze: ${entry.label} = $nv"
+                                                            }
+                                                        }
+                                                    },
+                                                    onToggleFreeze = {
+                                                        scope.launch {
+                                                            ggFrozenList = controller.ggSetFreeze(entry, false)
+                                                            feedbackToast = "Unfroze ${entry.label}"
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+
                                     CheatSubTab.QUICK -> {
                                         GlassCardGroup {
                                             GlassSwitchRow("God Mode (Lock HP)", "Keep party HP at 100%", cheatFlags.godMode) {
@@ -976,6 +1371,180 @@ private fun GlassHint(text: String) {
             .border(1.dp, GlassBorder, ForgeCardSmallShape)
             .padding(12.dp)
     ) {
-        Text(text, color = GlassTextMuted, fontSize = 12.sp)
+        Text(text, color = GlassTextMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+    }
+}
+
+@Composable
+private fun TelemetryMetric(label: String, value: String, highlight: Boolean = false) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = GlassTextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+        Text(
+            value,
+            color = if (highlight) GlassCyan else GlassTextPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}
+
+@Composable
+private fun GgPrimaryButton(
+    label: String,
+    accent: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(ForgeChipShape)
+            .background(if (accent) GlassCyan else Color(0xFF1A1A24))
+            .border(1.dp, if (accent) GlassCyan else GlassBorder, ForgeChipShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            color = if (accent) Color(0xFF060609) else GlassTextPrimary,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.4.sp,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun GgResultRow(
+    entry: ScannerEntry,
+    isFrozen: Boolean,
+    isEditing: Boolean,
+    editValue: String,
+    onEditValueChange: (String) -> Unit,
+    onStartEdit: () -> Unit,
+    onApplyEdit: () -> Unit,
+    onToggleFreeze: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ForgeButtonShape)
+            .background(if (isFrozen) Color(0xFF191923) else GlassCard)
+            .border(1.dp, if (isFrozen) GlassCyan.copy(alpha = 0.55f) else GlassBorder, ForgeButtonShape)
+            .clickable(onClick = onStartEdit)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(ForgeMicroCutShape)
+                    .background(Color(0xFF0A0A10))
+                    .border(1.dp, GlassBorder, ForgeMicroCutShape)
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+            ) {
+                Text(entry.type.take(5), color = GlassTextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    entry.label,
+                    color = GlassTextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    entry.id,
+                    color = GlassTextMuted,
+                    fontSize = 9.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                entry.value,
+                color = GlassCyan,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(ForgeMicroCutShape)
+                    .background(if (isFrozen) GlassCyan else Color(0xFF0A0A10))
+                    .border(1.dp, if (isFrozen) GlassCyan else GlassBorder, ForgeMicroCutShape)
+                    .clickable(onClick = onToggleFreeze),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isFrozen) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                    contentDescription = "Freeze",
+                    tint = if (isFrozen) Color(0xFF060609) else GlassTextMuted,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+
+        if (isEditing) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GlassInlineInput(editValue, onEditValueChange, "New value", Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .clip(ForgeMicroCutShape)
+                        .background(GlassCyan)
+                        .clickable(onClick = onApplyEdit)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("WRITE", color = Color(0xFF060609), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Monochrome chamfered live FPS / Frame-Gen HUD pill shown in-game when enabled.
+ */
+@Composable
+fun LiveFrameGenHud(
+    stats: FrameGenStats,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(ForgeMicroCutShape)
+            .background(Color(0xD6060609))
+            .border(1.dp, Color(0x884A4A56), ForgeMicroCutShape)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val text = if (stats.mode != FrameGenMode.OFF && stats.generatedFps > 0) {
+            "${stats.baseFps}→${stats.outputFps} FPS  ·  FG ${stats.mode.shortLabel} (+${stats.generatedFps})"
+        } else if (stats.mode != FrameGenMode.OFF) {
+            "${stats.outputFps} FPS  ·  FG ${stats.mode.shortLabel}"
+        } else {
+            "${stats.outputFps.takeIf { it > 0 } ?: stats.baseFps} FPS"
+        }
+        Text(
+            text = text,
+            color = Color(0xFFF6F6FA),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
     }
 }

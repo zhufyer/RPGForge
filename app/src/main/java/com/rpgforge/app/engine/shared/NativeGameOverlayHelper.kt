@@ -48,7 +48,10 @@ data class NativeDrawerCallbacks(
     val onDismissDrawer: () -> Unit,
     val controlActions: List<NativeDrawerAction>,
     val settingActions: List<NativeDrawerAction>,
-    val onBuildDataTab: ((LinearLayout, () -> Unit) -> Unit)? = null
+    val onBuildDataTab: ((LinearLayout, () -> Unit) -> Unit)? = null,
+    val frameGenMode: () -> FrameGenMode = { FrameGenMode.OFF },
+    val frameGenStats: () -> FrameGenStats = { FrameGenStats() },
+    val onSelectFrameGenMode: ((FrameGenMode) -> Unit)? = null
 )
 
 /**
@@ -298,7 +301,7 @@ object NativeGameOverlayHelper {
                 iv.setColorFilter(tint)
                 tv.setTextColor(Color.parseColor(if (active) "#F6F6FA" else "#8E8E9C"))
                 tv.typeface = loadGoogleFont(activity, bold = active)
-                row.background = if (active) roundedBox(activity, "#233140", "#35495E", 12f) else null
+                row.background = if (active) roundedBox(activity, "#22222E", "#4A4A56", 2f) else null
             }
 
             when (tab) {
@@ -318,15 +321,75 @@ object NativeGameOverlayHelper {
                     }
                 }
                 "Data" -> {
-                    detailTitle.text = "Data & Cheats"
+                    detailTitle.text = "Cheat Engine"
                     callbacks.onBuildDataTab?.invoke(detailBody, ::closeDrawer)
                 }
                 "Performance" -> {
+                    detailTitle.text = "Frame Gen & Stats"
+                    val onFg = callbacks.onSelectFrameGenMode
+                    if (onFg != null) {
+                        val fgCard = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            background = roundedBox(activity, "#14141C", "#2E2E3C", 2f)
+                            setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12))
+                        }
+                        val fgHead = TextView(activity).apply {
+                            text = "OPTICAL-FLOW FRAME GENERATION"
+                            setTextColor(Color.parseColor("#F6F6FA"))
+                            textSize = 11.5f
+                            typeface = loadGoogleFont(activity, bold = true)
+                        }
+                        val fgSub = TextView(activity).apply {
+                            text = "Synthesizes C++ motion-compensated intermediate frames + 120Hz display unlock"
+                            setTextColor(Color.parseColor("#8E8E9C"))
+                            textSize = 10.5f
+                            setPadding(0, dp(activity, 2), 0, dp(activity, 8))
+                        }
+                        fgCard.addView(fgHead)
+                        fgCard.addView(fgSub)
+
+                        val btnRow = LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                        }
+                        val curMode = callbacks.frameGenMode()
+                        FrameGenMode.entries.forEachIndexed { idx, m ->
+                            val selected = curMode == m
+                            val btn = TextView(activity).apply {
+                                text = m.shortLabel
+                                gravity = Gravity.CENTER
+                                textSize = 11f
+                                typeface = loadGoogleFont(activity, bold = true)
+                                setTextColor(Color.parseColor(if (selected) "#060609" else "#F6F6FA"))
+                                background = roundedBox(
+                                    activity,
+                                    if (selected) "#FFFFFF" else "#0A0A10",
+                                    if (selected) "#FFFFFF" else "#2E2E3C",
+                                    2f
+                                )
+                                setPadding(dp(activity, 8), dp(activity, 8), dp(activity, 8), dp(activity, 8))
+                                setOnClickListener {
+                                    onFg(m)
+                                    renderTab("Performance")
+                                }
+                            }
+                            btnRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                if (idx > 0) marginStart = dp(activity, 6)
+                            })
+                        }
+                        fgCard.addView(btnRow)
+                        detailBody.addView(fgCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            bottomMargin = dp(activity, 10)
+                        })
+                    }
+
+                    val st = callbacks.frameGenStats()
                     val rt = Runtime.getRuntime()
                     val usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
                     val maxMb = rt.maxMemory() / (1024 * 1024)
                     detailBody.addView(buildTelemetryCard(activity, listOf(
                         "Engine" to callbacks.engineLabel,
+                        "Frame Gen Mode" to callbacks.frameGenMode().title,
+                        "Live FPS" to if (st.generatedFps > 0) "${st.baseFps} → ${st.outputFps} FPS (+${st.generatedFps} gen)" else "${st.outputFps} FPS",
                         "Module" to callbacks.moduleVersion,
                         "Heap Memory" to "$usedMb MB / $maxMb MB",
                         "Storage Path" to File(callbacks.gameDir).name
