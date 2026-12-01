@@ -611,21 +611,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     }
 
     private fun buildDraggableMenuPill(): View {
-        val pill = TextView(this).apply {
-            text = "☰  RF"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            alpha = 0.84f
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
-                setColor(Color.parseColor("#CC10161E"))
-                setStroke(dp(1), Color.parseColor("#5522D3EE"))
-            }
-            elevation = dp(8).toFloat()
-        }
+        val pill = NativeGameOverlayHelper.createMenuPillView(this, "#5522D3EE")
 
         var downRawX = 0f
         var downRawY = 0f

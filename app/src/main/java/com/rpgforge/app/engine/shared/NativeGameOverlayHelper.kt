@@ -119,13 +119,11 @@ object NativeGameOverlayHelper {
         val engineBadge = HybridHexBadgeView(activity, engineShortTag, Color.parseColor(accentHex))
         iconsRow.addView(engineBadge, LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56)))
 
-        val swapTv = TextView(activity).apply {
-            text = "⇄"
-            setTextColor(Color.parseColor("#B8C4D4"))
-            textSize = 20f
-            setPadding(dp(activity, 18), 0, dp(activity, 18), 0)
-        }
-        iconsRow.addView(swapTv)
+        val swapIv = createVectorIcon(activity, "ic_rf_swap", "#B8C4D4", 22)
+        iconsRow.addView(swapIv, LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22)).apply {
+            marginStart = dp(activity, 16)
+            marginEnd = dp(activity, 16)
+        })
 
         val coverFrame = FrameLayout(activity).apply {
             background = GradientDrawable().apply {
@@ -245,12 +243,13 @@ object NativeGameOverlayHelper {
         val detailTitle = TextView(activity).apply {
             setTextColor(Color.parseColor("#F1F5FA"))
             textSize = 18f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            typeface = loadGoogleFont(activity, bold = true)
         }
         val detailSub = TextView(activity).apply {
             text = "${callbacks.gameTitle}  ·  ${callbacks.moduleVersion}"
             setTextColor(Color.parseColor("#8C99A8"))
             textSize = 11f
+            typeface = loadGoogleFont(activity, bold = false)
         }
         val headerRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -263,15 +262,15 @@ object NativeGameOverlayHelper {
         headerTitles.addView(detailSub)
         headerRow.addView(headerTitles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        val closeBtn = TextView(activity).apply {
-            text = "✕"
-            setTextColor(Color.parseColor("#8C99A8"))
-            textSize = 15f
-            gravity = Gravity.CENTER
+        val closeBtn = FrameLayout(activity).apply {
             background = roundedBox(activity, "#19222D", "#263342", 8f)
             setOnClickListener { closeDrawer() }
+            addView(
+                createVectorIcon(activity, "ic_rf_close", "#9BA7B6", 16),
+                FrameLayout.LayoutParams(dp(activity, 16), dp(activity, 16), Gravity.CENTER)
+            )
         }
-        headerRow.addView(closeBtn, LinearLayout.LayoutParams(dp(activity, 30), dp(activity, 30)))
+        headerRow.addView(closeBtn, LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)))
         detailPane.addView(headerRow)
 
         val scroll = ScrollView(activity).apply {
@@ -284,7 +283,7 @@ object NativeGameOverlayHelper {
         scroll.addView(detailBody)
         detailPane.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val railViews = mutableListOf<Pair<String, TextView>>()
+        val railViews = mutableListOf<Triple<String, LinearLayout, Pair<ImageView, TextView>>>()
         var activeTab = "Controls"
 
         fun renderTab(tab: String) {
@@ -292,11 +291,14 @@ object NativeGameOverlayHelper {
             detailTitle.text = tab
             detailBody.removeAllViews()
 
-            railViews.forEach { (name, tv) ->
+            railViews.forEach { (name, row, parts) ->
                 val active = name == tab
+                val (iv, tv) = parts
+                val tint = Color.parseColor(if (active) "#38BDF8" else "#7F8E9F")
+                iv.setColorFilter(tint)
                 tv.setTextColor(Color.parseColor(if (active) "#F1F5FA" else "#8C99A8"))
-                tv.typeface = Typeface.create(Typeface.SANS_SERIF, if (active) Typeface.BOLD else Typeface.NORMAL)
-                tv.background = if (active) roundedBox(activity, "#253240", null, 12f) else null
+                tv.typeface = loadGoogleFont(activity, bold = active)
+                row.background = if (active) roundedBox(activity, "#233140", "#35495E", 12f) else null
             }
 
             when (tab) {
@@ -349,27 +351,37 @@ object NativeGameOverlayHelper {
             }
         }
 
-        fun addRailTab(iconGlyph: String, label: String, onClick: () -> Unit): TextView {
-            val tv = TextView(activity).apply {
-                text = "$iconGlyph   $label"
-                setTextColor(Color.parseColor("#8C99A8"))
-                textSize = 13.5f
-                setPadding(dp(activity, 12), dp(activity, 11), dp(activity, 12), dp(activity, 11))
+        fun addRailTab(iconResName: String, label: String, onClick: () -> Unit): Pair<LinearLayout, Pair<ImageView, TextView>> {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 10), dp(activity, 10))
                 setOnClickListener { onClick() }
             }
-            rail.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            val iv = createVectorIcon(activity, iconResName, "#7F8E9F", 18)
+            row.addView(iv, LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18)).apply {
+                marginEnd = dp(activity, 9)
+            })
+            val tv = TextView(activity).apply {
+                text = label
+                setTextColor(Color.parseColor("#8C99A8"))
+                textSize = 13f
+                typeface = loadGoogleFont(activity, bold = false)
+            }
+            row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            rail.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(activity, 4)
             })
-            return tv
+            return row to (iv to tv)
         }
 
-        railViews.add("Controls" to addRailTab("🎮", "Controls") { renderTab("Controls") })
+        addRailTab("ic_rf_gamepad", "Controls") { renderTab("Controls") }.let { (r, p) -> railViews.add(Triple("Controls", r, p)) }
         if (callbacks.onBuildDataTab != null) {
-            railViews.add("Data" to addRailTab("⚡", "Data") { renderTab("Data") })
+            addRailTab("ic_rf_bolt", "Cheats") { renderTab("Data") }.let { (r, p) -> railViews.add(Triple("Data", r, p)) }
         }
-        railViews.add("Performance" to addRailTab("📈", "Performance") { renderTab("Performance") })
-        railViews.add("Settings" to addRailTab("⚙", "Settings") { renderTab("Settings") })
-        addRailTab("⌨", "Keyboard") {
+        addRailTab("ic_rf_analytics", "Stats") { renderTab("Performance") }.let { (r, p) -> railViews.add(Triple("Performance", r, p)) }
+        addRailTab("ic_rf_settings", "Settings") { renderTab("Settings") }.let { (r, p) -> railViews.add(Triple("Settings", r, p)) }
+        addRailTab("ic_rf_keyboard", "Keyboard") {
             closeDrawer()
             callbacks.onToggleKeyboard()
         }
@@ -380,7 +392,7 @@ object NativeGameOverlayHelper {
         rail.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 1)).apply {
             setMargins(dp(activity, 8), dp(activity, 6), dp(activity, 8), dp(activity, 8))
         })
-        addRailTab("↪", "Exit") {
+        addRailTab("ic_rf_exit", "Exit") {
             showExitConfirmModal(activity, hostContainer, onConfirm = {
                 closeDrawer()
                 callbacks.onExitConfirmed()
@@ -442,14 +454,15 @@ object NativeGameOverlayHelper {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         topBar.addView(titleTv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        val xTv = TextView(activity).apply {
-            text = "✕"
-            setTextColor(Color.parseColor("#8E9AA8"))
-            textSize = 16f
-            setPadding(dp(activity, 6), dp(activity, 2), dp(activity, 2), dp(activity, 2))
+        val xBtn = FrameLayout(activity).apply {
+            setPadding(dp(activity, 6), dp(activity, 4), dp(activity, 4), dp(activity, 4))
             setOnClickListener { dismiss() }
+            addView(
+                createVectorIcon(activity, "ic_rf_close", "#8E9AA8", 16),
+                FrameLayout.LayoutParams(dp(activity, 16), dp(activity, 16), Gravity.CENTER)
+            )
         }
-        topBar.addView(xTv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
+        topBar.addView(xBtn, FrameLayout.LayoutParams(dp(activity, 28), dp(activity, 28), Gravity.END or Gravity.CENTER_VERTICAL))
         card.addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val bodyTv = TextView(activity).apply {
@@ -684,6 +697,62 @@ object NativeGameOverlayHelper {
     /**
      * Smooth 60fps glowing cyan segmented progress pill (exact Screenshot #1 animation).
      */
+    fun loadGoogleFont(activity: Activity, bold: Boolean = false, mono: Boolean = false): Typeface {
+        val name = when {
+            mono -> "jetbrains_mono_regular"
+            bold -> "plus_jakarta_sans_bold"
+            else -> "plus_jakarta_sans_regular"
+        }
+        val resId = activity.resources.getIdentifier(name, "font", activity.packageName)
+        if (resId != 0) {
+            runCatching { return activity.resources.getFont(resId) }
+        }
+        return when {
+            mono -> Typeface.MONOSPACE
+            bold -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            else -> Typeface.SANS_SERIF
+        }
+    }
+
+    fun createVectorIcon(activity: Activity, drawableName: String, tintHex: String, sizeDp: Int): ImageView {
+        val iv = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setColorFilter(Color.parseColor(tintHex))
+        }
+        val resId = activity.resources.getIdentifier(drawableName, "drawable", activity.packageName)
+        if (resId != 0) iv.setImageResource(resId)
+        return iv
+    }
+
+    fun createMenuPillView(activity: Activity, strokeHex: String): LinearLayout {
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(activity, 11), dp(activity, 7), dp(activity, 12), dp(activity, 7))
+            alpha = 0.86f
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpF(activity, 18f)
+                setColor(Color.parseColor("#CC10161E"))
+                setStroke(dp(activity, 1), Color.parseColor(strokeHex))
+            }
+            elevation = dpF(activity, 8f)
+            addView(
+                createVectorIcon(activity, "ic_rf_menu", "#E2E8F0", 15),
+                LinearLayout.LayoutParams(dp(activity, 15), dp(activity, 15)).apply {
+                    marginEnd = dp(activity, 6)
+                }
+            )
+            addView(TextView(activity).apply {
+                text = "RF"
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                letterSpacing = 0.06f
+                typeface = loadGoogleFont(activity, bold = true)
+            })
+        }
+    }
+
     private class AnimatedCyanBarView(activity: Activity) : View(activity) {
         private var phase = 0f
         private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2B313C") }

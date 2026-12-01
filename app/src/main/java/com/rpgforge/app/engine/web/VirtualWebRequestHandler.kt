@@ -263,6 +263,10 @@ class VirtualWebRequestHandler(
         for (alt in listOf("index.htm", "game.html", "main.html")) {
             vfs.resolve(alt)?.let { return it.readText(Charsets.UTF_8) }
         }
+        // Fallback: any single *.html / *.htm file directly in rootDir (e.g. Harem_in_Another_World.html)
+        vfs.rootDir.listFiles()?.firstOrNull {
+            it.isFile && (it.name.endsWith(".html", ignoreCase = true) || it.name.endsWith(".htm", ignoreCase = true))
+        }?.let { return it.readText(Charsets.UTF_8) }
 
         // 2. Synthesize standard RPG Maker MZ index.html if js/rmmz_core.js or js/main.js exists
         if (vfs.resolve("js/rmmz_core.js") != null) {

@@ -41,27 +41,31 @@ class Godot3EngineActivity : Activity() {
         val rawRenderer = intent.getStringExtra("rf_godot_renderer") ?: "GLES3"
         val driver = if (rawRenderer.equals("GLES2", ignoreCase = true)) "GLES2" else "GLES3"
 
+        val cheatArgs = com.rpgforge.app.engine.shared.GodotCheatEngine.buildCheatCliArgs(
+            com.rpgforge.app.engine.shared.GodotCheatEngine.loadRuntimeConfig(this, gameDir)
+        )
+
         when (val target = Godot3PackExtractor.resolveTarget(gameDir, entryFile)) {
             is Godot3PackExtractor.LaunchTarget.MainPack -> {
-                val cmdArgs = arrayOf(
+                val cmdArgs = (listOf(
                     "--use_apk_expansion",
                     "--main-pack",
                     target.pckPath,
                     "--video-driver",
                     driver,
                     "--use_immersive"
-                )
+                ) + cheatArgs).toTypedArray()
                 startRuntime(cmdArgs, gameTitle, gameDir, entryFile, coverPath, moduleVersion, driver)
             }
             is Godot3PackExtractor.LaunchTarget.ProjectDir -> {
-                val cmdArgs = arrayOf(
+                val cmdArgs = (listOf(
                     "--use_apk_expansion",
                     "--path",
                     target.dirPath,
                     "--video-driver",
                     driver,
                     "--use_immersive"
-                )
+                ) + cheatArgs).toTypedArray()
                 startRuntime(cmdArgs, gameTitle, gameDir, entryFile, coverPath, moduleVersion, driver)
             }
             is Godot3PackExtractor.LaunchTarget.Error -> {

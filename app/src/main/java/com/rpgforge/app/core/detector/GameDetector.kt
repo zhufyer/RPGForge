@@ -316,9 +316,10 @@ object GameDetector {
         // 1. Godot self-contained PCK footer
         GodotPckInspector.inspectFile(exe)?.let { return it.engineType }
 
-        // 2. Appended NW.js ZIP (check last 64KB for PK\x05\x06 EOCD signature before opening ZipFile)
-        if (hasZipEocdTail(exe)) {
-            inspectZipForWebRpg(exe)?.let { return it }
+        // 2. Appended NW.js ZIP (including unadjusted copy /b nw.exe+package.nw) OR Enigma Virtual Box (EVB\0)
+        when (com.rpgforge.app.engine.web.PackedExeExtractor.peekWebRpgEngine(exe)) {
+            "RMMZ" -> return EngineType.RMMZ
+            "RMMV" -> return EngineType.RMMV
         }
 
         // 3. Bounded PE ASCII signature scan (first 512 KB + tail 512 KB — fast & OOM-safe!)

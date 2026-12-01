@@ -179,21 +179,7 @@ class Godot4RuntimeActivity : GodotActivity() {
     }
 
     private fun buildDraggableMenuPill(): View {
-        val pill = TextView(this).apply {
-            text = "☰  RF"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            alpha = 0.84f
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
-                setColor(Color.parseColor("#CC10161E"))
-                setStroke(dp(1), Color.parseColor("#5538BDF8"))
-            }
-            elevation = dp(8).toFloat()
-        }
+        val pill = NativeGameOverlayHelper.createMenuPillView(this, "#5538BDF8")
 
         var downX = 0f
         var downY = 0f
@@ -313,7 +299,16 @@ class Godot4RuntimeActivity : GodotActivity() {
                 settingActions = listOf(
                     NativeDrawerAction("Switch Renderer: OpenGL ES 3", "Best compatibility for PC exports", "GL3") { relaunchWithRenderer("opengl3") },
                     NativeDrawerAction("Switch Renderer: Vulkan Mobile", "High performance on modern GPUs", "VK") { relaunchWithRenderer("vulkan") }
-                )
+                ),
+                onBuildDataTab = { container, closeDrawer ->
+                    com.rpgforge.app.engine.shared.GodotCheatEngine.buildGodotCheatsTab(
+                        activity = this,
+                        container = container,
+                        gameDir = gameDir,
+                        onRelaunchWithCheats = { relaunchWithRenderer(preferredRenderer) },
+                        closeDrawer = closeDrawer
+                    )
+                }
             )
         )
     }

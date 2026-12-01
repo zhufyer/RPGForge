@@ -171,21 +171,7 @@ class Godot3RuntimeActivity : FullScreenGodotApp() {
     }
 
     private fun buildDraggableMenuPill(): View {
-        val pill = TextView(this).apply {
-            text = "☰  RF"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            alpha = 0.84f
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
-                setColor(Color.parseColor("#CC10161E"))
-                setStroke(dp(1), Color.parseColor("#552DD4BF"))
-            }
-            elevation = dp(8).toFloat()
-        }
+        val pill = NativeGameOverlayHelper.createMenuPillView(this, "#552DD4BF")
 
         var downX = 0f
         var downY = 0f
@@ -305,7 +291,16 @@ class Godot3RuntimeActivity : FullScreenGodotApp() {
                 settingActions = listOf(
                     NativeDrawerAction("Switch Video Driver: GLES3", "Standard Godot 3 renderer", "GL3") { relaunchWithDriver("GLES3") },
                     NativeDrawerAction("Switch Video Driver: GLES2", "Fallback for older GPUs & 2D games", "GL2") { relaunchWithDriver("GLES2") }
-                )
+                ),
+                onBuildDataTab = { container, closeDrawer ->
+                    com.rpgforge.app.engine.shared.GodotCheatEngine.buildGodotCheatsTab(
+                        activity = this,
+                        container = container,
+                        gameDir = gameDir,
+                        onRelaunchWithCheats = { relaunchWithDriver(preferredDriver) },
+                        closeDrawer = closeDrawer
+                    )
+                }
             )
         )
     }

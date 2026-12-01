@@ -40,7 +40,8 @@ enum class EngineModuleId(
     val expectedSha256: String,
     val deliveryType: ModuleDeliveryType,
     val releaseTag: String,
-    val companionPackageName: String? = null
+    val companionPackageName: String? = null,
+    val minCompanionVersionCode: Long = 0L
 ) {
     RPGMAKER(
         id = "rpgmaker",
@@ -86,28 +87,30 @@ enum class EngineModuleId(
         dirName = "godot4",
         targetVersion = "godot4-v1.0.0",
         displayName = "Godot 4 Engine Module",
-        engineDetail = "Godot 4.7.2 · Vulkan + OpenGL ES 3 · PCK & EXE",
+        engineDetail = "Godot 4.7.2 · Vulkan + OpenGL ES 3 · Cheats",
         archiveFile = "RPGForge-Godot4-v1.0.0.apk",
-        approxSizeLabel = "50.4 MB",
+        approxSizeLabel = "50.6 MB",
         sentinelFile = "",
-        expectedSha256 = "ece987ed972e33a337ff971f4ee7659ab49a3488c31a80fabd34bec3de3f70d9",
+        expectedSha256 = "2626470fa5397dbb7363aa6192fe4100d2d5574abacb13de51d86147dd7f1130",
         deliveryType = ModuleDeliveryType.NATIVE_APK,
         releaseTag = "v1.0.0",
-        companionPackageName = GodotRuntimeBridge.GODOT4_PACKAGE
+        companionPackageName = GodotRuntimeBridge.GODOT4_PACKAGE,
+        minCompanionVersionCode = 102L
     ),
     GODOT_3(
         id = "godot3",
         dirName = "godot3",
         targetVersion = "godot3-v1.0.0",
         displayName = "Godot 3 Engine Module",
-        engineDetail = "Godot 3.6.3 · GLES3 + GLES2 · Legacy PCK & EXE",
+        engineDetail = "Godot 3.6.3 · GLES3 + GLES2 · Cheats",
         archiveFile = "RPGForge-Godot3-v1.0.0.apk",
-        approxSizeLabel = "24.8 MB",
+        approxSizeLabel = "25.0 MB",
         sentinelFile = "",
-        expectedSha256 = "b0d7c3f03f676bb8b5092ecbf9d1f680e182de4819061e767631d12d57c18fe5",
+        expectedSha256 = "48fe272232c7b986b71e049907d9ee49f448dcf5435f9c6b132d2acaa05a50d5",
         deliveryType = ModuleDeliveryType.NATIVE_APK,
         releaseTag = "v1.0.0",
-        companionPackageName = GodotRuntimeBridge.GODOT3_PACKAGE
+        companionPackageName = GodotRuntimeBridge.GODOT3_PACKAGE,
+        minCompanionVersionCode = 101L
     );
 
     val primaryDownloadUrl: String
@@ -150,6 +153,15 @@ object ModuleManager {
                 } else {
                     @Suppress("DEPRECATION")
                     context.packageManager.getPackageInfo(pkg, 0)
+                }
+                val verCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toLong()
+                }
+                if (module.minCompanionVersionCode > 0L && verCode < module.minCompanionVersionCode) {
+                    return null
                 }
                 info.versionName?.takeIf { it.isNotBlank() } ?: module.targetVersion
             }.getOrNull()

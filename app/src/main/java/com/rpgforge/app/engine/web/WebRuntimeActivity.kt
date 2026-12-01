@@ -152,8 +152,20 @@ class WebRuntimeActivity : ComponentActivity() {
                 LaunchedEffect(rawRootPath) {
                     val result = withContext(Dispatchers.IO) {
                         runCatching {
-                            val resolvedRoot = resolveWebRoot(File(rawRootPath))
-                                ?: error("index.html not found inside:\n$rawRootPath\n\nMake sure Storage Access is granted and this is an MV or MZ project.")
+                            val targetDir = File(rawRootPath)
+                            val resolvedRoot = resolveWebRoot(targetDir, maxDepth = 2)
+                                ?: run {
+                                    val foundList = targetDir.listFiles()
+                                        ?.sortedBy { it.name.lowercase() }
+                                        ?.take(12)
+                                        ?.joinToString(", ") { if (it.isDirectory) "${it.name}/" else it.name }
+                                        .orEmpty()
+                                    val extraHint = if (foundList.isNotBlank()) "\n\nFiles seen: $foundList" else ""
+                                    error(
+                                        "No runnable HTML, js/data folder, or packed NW.js/EVB archive found inside:\n$rawRootPath$extraHint\n\n" +
+                                            "If this is an RPG Maker VX Ace / XP / Ren'Py / Godot game, remove & re-import it so the updated detector picks its native engine."
+                                    )
+                                }
 
                             bootStatus = "Starting runtime (${resolvedRoot.name})..."
                             val vfs = CaseInsensitiveVfs(resolvedRoot)
@@ -238,7 +250,7 @@ class WebRuntimeActivity : ComponentActivity() {
                         !readyToLoad -> {
                             GameStartingOverlay(
                                 gameTitle = gameTitle,
-                                statusText = "Game starting...",
+                                statusText = bootStatus,
                                 moduleId = EngineModuleId.RPGMAKER,
                                 coverImagePath = coverImagePath
                             )
@@ -415,40 +427,79 @@ class WebRuntimeActivity : ComponentActivity() {
         if (hasFocus) enableImmersiveMode()
     }
 
-    private fun resolveWebRoot(dir: File): File? {
+    private fun resolveWebRoot(dir: File, maxDepth: Int = 2): File? {
         if (!dir.exists() || !dir.isDirectory) return null
-        val directIndex = dir.listFiles()?.firstOrNull {
-            it.name.equals("index.html", ignoreCase = true) ||
-                it.name.equals("index.htm", ignoreCase = true) ||
-                it.name.equals("game.html", ignoreCase = true) ||
-                it.name.equals("main.html", ignoreCase = true)
-        }
-        if (directIndex != null) return dir
+        val children = dir.listFiles() ?: return null
 
-        // HTML-less RPG Maker MV/MZ folder directly containing js/rmmz_core.js, js/rpg_core.js, or data/System.json
+        // 1. Check package.json "main" HTML (e.g. "www/index.html", "app/game.html")
+        children.firstOrNull { it.isFile && it.name.equals("package.json", ignoreCase = true) }?.let { pkg ->
+            runCatching {
+                val mainRel = org.json.JSONObject(pkg.readText(Charsets.UTF_8)).optString("main").trim()
+                if (mainRel.endsWith(".html", ignoreCase = true) || mainRel.endsWith(".htm", ignoreCase = true)) {
+                    val mainFile = File(dir, mainRel)
+                    if (mainFile.isFile) return mainFile.parentFile ?: dir
+                }
+            }
+        }
+
+        // 2. Direct HTML entry (index.html, index.htm, game.html, main.html, or any *.html)
+        val directHtml = children.firstOrNull {
+            it.isFile && (
+                it.name.equals("index.html", ignoreCase = true) ||
+                    it.name.equals("index.htm", ignoreCase = true) ||
+                    it.name.equals("game.html", ignoreCase = true) ||
+                    it.name.equals("main.html", ignoreCase = true)
+                )
+        } ?: children.firstOrNull {
+            it.isFile && (it.name.endsWith(".html", ignoreCase = true) || it.name.endsWith(".htm", ignoreCase = true))
+        }
+        if (directHtml != null) return dir
+
+        // 3. HTML-less RPG Maker MV/MZ folder directly containing js/rmmz_core.js, js/rpg_core.js, or data/System.json
         if (hasWebRpgMarkers(dir)) return dir
 
-        val wwwDir = dir.listFiles()?.firstOrNull { it.isDirectory && it.name.equals("www", ignoreCase = true) }
+        // 4. Standard www/ subfolder (HTML or HTML-less MV/MZ markers)
+        val wwwDir = children.firstOrNull { it.isDirectory && it.name.equals("www", ignoreCase = true) }
         if (wwwDir != null) {
-            if (wwwDir.listFiles()?.any {
-                    it.name.equals("index.html", ignoreCase = true) ||
-                        it.name.equals("index.htm", ignoreCase = true) ||
-                        it.name.equals("game.html", ignoreCase = true)
-                } == true || hasWebRpgMarkers(wwwDir)
-            ) {
-                return wwwDir
+            resolveWebRoot(wwwDir, maxDepth = 0)?.let { return it }
+        }
+
+        // 5. Auto-extract package.nw, *.evb, or packed Windows .exe (NW.js offset-aware ZIP or Enigma Virtual Box EVB\0)
+        val cacheRoot = File(filesDir, "rf_nw_cache")
+        val packedCandidates = children.filter { f ->
+            f.isFile && (
+                f.name.equals("package.nw", ignoreCase = true) ||
+                    f.name.endsWith(".evb", ignoreCase = true) ||
+                    (f.name.endsWith(".exe", ignoreCase = true) && !f.name.contains("unins", ignoreCase = true) && f.length() >= 128_000L)
+                )
+        }.sortedByDescending {
+            when {
+                it.name.equals("package.nw", ignoreCase = true) -> 4
+                it.name.equals("game.exe", ignoreCase = true) -> 3
+                it.name.endsWith(".evb", ignoreCase = true) -> 2
+                else -> 1
             }
         }
 
-        // Auto-extract package.nw or NW.js self-contained .exe with appended ZIP
-        val pkgArchive = dir.listFiles()?.firstOrNull { it.isFile && it.name.equals("package.nw", ignoreCase = true) }
-            ?: dir.listFiles()?.firstOrNull {
-                it.isFile && it.name.endsWith(".exe", ignoreCase = true) && isZipArchive(it)
+        for (pkgArchive in packedCandidates) {
+            if (PackedExeExtractor.isPackedWebArchive(pkgArchive)) {
+                val extracted = PackedExeExtractor.extractToCache(pkgArchive, cacheRoot) { status ->
+                    runOnUiThread { bootStatus = status }
+                }
+                if (extracted != null) {
+                    return resolveWebRoot(extracted, maxDepth = 1) ?: extracted
+                }
             }
-        if (pkgArchive != null) {
-            val extracted = extractNwArchiveCached(pkgArchive)
-            if (extracted != null) {
-                return resolveWebRoot(extracted) ?: extracted
+        }
+
+        // 6. Recurse into nested subdirectories (handles double-wrapped ZIP/RAR extractions)
+        if (maxDepth > 0) {
+            val subDirs = children.filter {
+                it.isDirectory && !it.name.startsWith(".") &&
+                    it.name.lowercase() !in setOf("locales", "swiftshader", "save", "saves", "audio", "img", "movies", "fonts", "icon")
+            }.sortedBy { it.name.lowercase() }
+            for (sub in subDirs) {
+                resolveWebRoot(sub, maxDepth = maxDepth - 1)?.let { return it }
             }
         }
         return null
@@ -466,39 +517,6 @@ class WebRuntimeActivity : ComponentActivity() {
         }
         return false
     }
-
-    private fun isZipArchive(file: File): Boolean = runCatching {
-        java.util.zip.ZipFile(file).use { it.size() > 0 }
-    }.getOrDefault(false)
-
-    private fun extractNwArchiveCached(archive: File): File? = runCatching {
-        val key = "${archive.canonicalPath}:${archive.length()}:${archive.lastModified()}".hashCode().toUInt().toString(16)
-        val outDir = File(filesDir, "rf_nw_cache/$key")
-        val doneMarker = File(outDir, ".rf_extracted_ok")
-        if (doneMarker.isFile) return outDir
-
-        outDir.deleteRecursively()
-        outDir.mkdirs()
-        java.util.zip.ZipFile(archive).use { zf ->
-            val entries = zf.entries()
-            while (entries.hasMoreElements()) {
-                val entry = entries.nextElement()
-                val cleanName = entry.name.replace('\\', '/').trimStart('/')
-                if (cleanName.isBlank() || cleanName.contains("..")) continue
-                val dest = File(outDir, cleanName)
-                if (entry.isDirectory) {
-                    dest.mkdirs()
-                } else {
-                    dest.parentFile?.mkdirs()
-                    zf.getInputStream(entry).use { input ->
-                        dest.outputStream().buffered().use { output -> input.copyTo(output) }
-                    }
-                }
-            }
-        }
-        doneMarker.writeText("ok")
-        outDir
-    }.getOrNull()
 
     private fun applyRotation(mode: ScreenRotationMode) {
         requestedOrientation = when (mode) {

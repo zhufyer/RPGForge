@@ -49,25 +49,29 @@ class Godot4EngineActivity : Activity() {
         val moduleVersion = intent.getStringExtra("rf_module_version") ?: "v1.0.0"
         val preferredRenderer = intent.getStringExtra("rf_godot_renderer") ?: "opengl3"
 
+        val cheatArgs = com.rpgforge.app.engine.shared.GodotCheatEngine.buildCheatCliArgs(
+            com.rpgforge.app.engine.shared.GodotCheatEngine.loadRuntimeConfig(this, gameDir)
+        )
+
         when (val target = GodotPackExtractor.resolveTarget(gameDir, entryFile)) {
             is GodotPackExtractor.LaunchTarget.MainPack -> {
-                val cmdArgs = arrayOf(
+                val cmdArgs = (listOf(
                     "--main-pack",
                     target.pckPath,
                     "--rendering-driver",
                     preferredRenderer,
                     "--fullscreen"
-                )
+                ) + cheatArgs).toTypedArray()
                 startRuntime(cmdArgs, gameTitle, gameDir, entryFile, coverPath, moduleVersion, preferredRenderer)
             }
             is GodotPackExtractor.LaunchTarget.ProjectDir -> {
-                val cmdArgs = arrayOf(
+                val cmdArgs = (listOf(
                     "--path",
                     target.dirPath,
                     "--rendering-driver",
                     preferredRenderer,
                     "--fullscreen"
-                )
+                ) + cheatArgs).toTypedArray()
                 startRuntime(cmdArgs, gameTitle, gameDir, entryFile, coverPath, moduleVersion, preferredRenderer)
             }
             is GodotPackExtractor.LaunchTarget.Error -> {

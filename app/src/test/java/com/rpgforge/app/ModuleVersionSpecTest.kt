@@ -434,6 +434,68 @@ class ModuleVersionSpecTest {
         }
     }
 
+    @Test
+    fun packedExeExtractorHandlesPrefixedNwjsZipAndGodotCheatEngineEditsSaves() {
+        val base = java.nio.file.Files.createTempDirectory("rf_pack_godot_test").toFile()
+        try {
+            // 1. PE-prefixed NW.js .exe (`copy /b nw.exe+package.nw Game.exe` with unadjusted ZIP offsets!)
+            val rawZip = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(rawZip).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("www/index.html"))
+                zos.write("<html><body>MZ</body></html>".toByteArray())
+                zos.closeEntry()
+                zos.putNextEntry(java.util.zip.ZipEntry("www/js/rmmz_core.js"))
+                zos.write("// rmmz".toByteArray())
+                zos.closeEntry()
+            }
+            val fakePeExe = File(base, "Game.exe")
+            fakePeExe.outputStream().use { out ->
+                val stub = ByteArray(4096)
+                stub[0] = 'M'.code.toByte(); stub[1] = 'Z'.code.toByte()
+                out.write(stub)
+                out.write(rawZip.toByteArray())
+            }
+            assertEquals("RMMZ", com.rpgforge.app.engine.web.PackedExeExtractor.peekWebRpgEngine(fakePeExe))
+            val outDir = com.rpgforge.app.engine.web.PackedExeExtractor.extractToCache(fakePeExe, File(base, "cache"))
+            assertTrue(outDir != null && File(outDir, "www/index.html").isFile)
+
+            // 2. GodotCheatEngine JSON + CFG discovery, editing, smart batch cheat, and backup/restore
+            val gdSaves = File(base, "godot_user").apply { mkdirs() }
+            val cfgSave = File(gdSaves, "save1.cfg").apply {
+                writeText(
+                    """
+                    [player]
+                    gold=150
+                    hp=80
+                    gallery_unlocked=false
+                    name="Hero"
+                    """.trimIndent() + "\n"
+                )
+            }
+            val found = com.rpgforge.app.engine.shared.GodotCheatEngine.discoverSaveFiles(listOf(gdSaves))
+            assertEquals(1, found.size)
+            val save = found.first()
+            assertEquals(com.rpgforge.app.engine.shared.GodotCheatEngine.SaveFormat.CFG, save.format)
+            val vars = com.rpgforge.app.engine.shared.GodotCheatEngine.readVariables(save)
+            assertEquals(4, vars.size)
+
+            val currencyChanged = com.rpgforge.app.engine.shared.GodotCheatEngine.applySmartBatchCheat(save, "currency")
+            val unlockChanged = com.rpgforge.app.engine.shared.GodotCheatEngine.applySmartBatchCheat(save, "unlock")
+            assertEquals(1, currencyChanged)
+            assertEquals(1, unlockChanged)
+            val after = com.rpgforge.app.engine.shared.GodotCheatEngine.readVariables(save).associateBy { it.keyName }
+            assertEquals("999999", after["gold"]?.valueStr)
+            assertEquals("true", after["gallery_unlocked"]?.valueStr)
+
+            // Restore backup returns original gold=150
+            assertTrue(com.rpgforge.app.engine.shared.GodotCheatEngine.restoreBackup(save))
+            val restored = com.rpgforge.app.engine.shared.GodotCheatEngine.readVariables(save).associateBy { it.keyName }
+            assertEquals("150", restored["gold"]?.valueStr)
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
     private fun buildSyntheticPck(formatVersion: Int, major: Int, minor: Int, patch: Int): ByteArray {
         val buf = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
         buf.put('G'.code.toByte()).put('D'.code.toByte()).put('P'.code.toByte()).put('C'.code.toByte())
