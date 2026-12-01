@@ -1,50 +1,61 @@
 <p align="center">
-  <img src="assets/banner-rpgforge.svg" alt="RPGForge" width="100%" />
+  <img src="assets/banner-rpgforge.svg" alt="RPGForge — Android Multi-Engine Runtime Hub" width="100%" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/zhufyer/RPGForge/releases/tag/v1.0.0">
-    <img src="https://img.shields.io/badge/Release-v1.0.0-22D3EE?style=for-the-badge&logo=android&logoColor=white&labelColor=0B1322" alt="Release v1.0.0" />
+  <a href="https://github.com/zhufyer/RPGForge/releases/download/v1.0.0/RPGForge-v1.0.0.apk">
+    <img src="https://img.shields.io/badge/DOWNLOAD-RPGFORGE%20v1.0.0-FFFFFF?style=for-the-badge&logo=android&logoColor=060609&labelColor=14141C" alt="Download RPGForge v1.0.0" />
   </a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B-38BDF8?style=for-the-badge&labelColor=0B1322" alt="Android 8.0+" />
-  <img src="https://img.shields.io/badge/Arch-ARM64%20%7C%20ARMv7-478CBF?style=for-the-badge&labelColor=0B1322" alt="ARM64 / ARMv7" />
+  <img src="https://img.shields.io/badge/ANDROID-8.0%2B-D4D4DE?style=for-the-badge&labelColor=0A0A0F" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/ARCH-ARM64%20%2F%2F%20ARMV7-A6A6B4?style=for-the-badge&labelColor=0A0A0F" alt="ARM64 // ARMv7" />
+  <img src="https://img.shields.io/badge/UI-MONOCHROME%20FACETED-8E8E9C?style=for-the-badge&labelColor=0A0A0F" alt="Monochrome Faceted UI" />
 </p>
 
-**RPGForge** is an Android game launcher and runtime hub for playing PC RPGs, visual novels, and indie titles directly from your device storage. Add your game folders, and RPGForge automatically identifies the engine, extracts artwork, and prepares the right module.
+<p align="center">
+  <strong>RPGForge</strong> is a modular Android launcher and native runtime hub built for playing PC RPGs, visual novels, and indie titles directly from device storage — crafted with a razor-sharp, chamfered monochrome interface and on-demand engine modules.
+</p>
 
----
+<p align="center">
+  <img src="assets/divider-blade.svg" alt="" width="100%" />
+</p>
 
-## Supported Engines
+## `//` SUPPORTED ENGINES
 
-| Icon | Module | Games Supported | Delivery |
+| Crest | Module | Supported Titles & Formats | Delivery |
 | :---: | :--- | :--- | :--- |
-| <img src="assets/icon-module-rpgmaker.svg" width="52" alt="RPG Maker" /> | **RPG Maker** | RPG Maker 2000, 2003, XP, VX, VX Ace, MV, MZ | In-app module |
-| <img src="assets/icon-module-renpy8.svg" width="52" alt="Ren'Py 8" /> | **Ren'Py 8** | Ren'Py 8.x visual novels (Python 3) | In-app module |
-| <img src="assets/icon-module-renpy7.svg" width="52" alt="Ren'Py 7" /> | **Ren'Py 7** | Ren'Py 7.x visual novels (Python 2) | In-app module |
-| <img src="assets/icon-module-godot4.svg" width="52" alt="Godot 4" /> | **Godot 4** | Godot 4.x games (`.pck`, embedded `.exe`, `project.godot`) | Companion APK |
-| <img src="assets/icon-module-godot3.svg" width="52" alt="Godot 3" /> | **Godot 3** | Godot 3.x games (`.pck`, embedded `.exe`, `project.godot`) | Companion APK |
+| <img src="assets/icon-module-rpgmaker.svg" width="52" alt="RPG Maker" /> | **RPG Maker** | RPG Maker **2000 / 2003 / XP / VX / VX Ace / MV / MZ** + packed **Enigma Virtual Box (EVB)** & **NW.js `.exe`** auto-unpacker | In-app module |
+| <img src="assets/icon-module-renpy8.svg" width="52" alt="Ren'Py 8" /> | **Ren'Py 8** | **Ren'Py 8.5.x** visual novels (Python 3, GLES2, Live2D, `.rpa` archives) | In-app module |
+| <img src="assets/icon-module-renpy7.svg" width="52" alt="Ren'Py 7" /> | **Ren'Py 7** | **Ren'Py 7.7.x** visual novels (Python 2, GLES2, `.rpa` archives) | In-app module |
+| <img src="assets/icon-module-godot4.svg" width="52" alt="Godot 4" /> | **Godot 4** | **Godot 4.7.2** native titles (`.pck`, embedded `.exe`, `project.godot`) | Companion APK |
+| <img src="assets/icon-module-godot3.svg" width="52" alt="Godot 3" /> | **Godot 3** | **Godot 3.6.3** native titles (`.pck`, embedded `.exe`, `project.godot`) | Companion APK |
 
----
+<p align="center">
+  <img src="assets/divider-blade.svg" alt="" width="100%" />
+</p>
 
-## Highlights
+## `//` KEY ARCHITECTURE
 
-- **Automatic Detection** — Recognizes RPG Maker, Ren'Py 7/8, and Godot 3/4 games on sight, pulling titles and cover icons directly from your game files.
-- **Modular Runtimes** — Download only the engine modules you actually play. RPG Maker and Ren'Py modules install inside the app; Godot 4 and Godot 3 install as dedicated companion modules.
-- **In-Game Controls & Overlay** — Draggable floating menu, virtual quick keys, renderer switching (Vulkan / OpenGL ES), cheats for RPG Maker, and clean fullscreen gameplay.
-- **Pure AMOLED Interface** — Fast dark library with grid and list layouts, per-engine filtering, cover art customization, and instant folder browsing.
+| Pillar | Capabilities |
+| :--- | :--- |
+| **Zero-Config Detection** | Auto-scans directories or individual files (`.exe`, `.pck`, `index.html`, `.rpa`, `project.godot`), extracts titles and cover artwork, and auto-unpacks single-file **EVB** & **NW.js** executables on device. |
+| **Modular Core Delivery** | Lightweight main APK with on-demand engine downloads verified by **SHA-256** (`RPG Maker`, `Ren'Py 8/7` inside the app; `Godot 4/3` as signed companion runtimes). |
+| **Universal In-Game Overlay & Cheats** | Draggable hexagonal **RF** handle, live **Cheat Engine** across **RPG Maker**, **Ren'Py** (Python variable inspector & console), and **Godot 3/4** (save editor, speed, flags & live memory), customizable hexagonal virtual gamepad, and audio/rotation controls. |
+| **Faceted Monochrome Design** | Pure `#060609` obsidian AMOLED canvas with 45° chamfered cards, specular bevel borders, isometric hexagonal vector crests, bundled **Plus Jakarta Sans** & **JetBrains Mono** Google Fonts, and Material SVG icons. |
 
----
+<p align="center">
+  <img src="assets/divider-blade.svg" alt="" width="100%" />
+</p>
 
-## Getting Started
+## `//` QUICK START
 
-1. Download **`RPGForge-v1.0.0.apk`** from the [Releases](https://github.com/zhufyer/RPGForge/releases/tag/v1.0.0) page and install it on your Android device.
-2. Open **RPGForge** and grant storage access so the app can read your PC game folders.
-3. Tap **+** to pick a game folder or scan a directory.
-4. Tap **Play** — if an engine module isn't installed yet, RPGForge downloads and sets it up automatically.
+1. **Install** — Download **`RPGForge-v1.0.0.apk`** from [Releases](https://github.com/zhufyer/RPGForge/releases/tag/v1.0.0) and install on Android 8.0+.
+2. **Grant Storage** — Allow All Files Access so RPGForge can scan folders and isolate saves cleanly.
+3. **Import Games** — Tap **AUTO-SCAN** or **IMPORT** to register any RPG Maker, Ren'Py, or Godot project (including packed `.exe` packages).
+4. **Launch** — Tap any game tile; if its engine module isn't installed yet, RPGForge downloads, verifies, and launches automatically.
 
 ---
 
 <p align="center">
-  <img src="assets/logo-rpgforge.svg" width="48" alt="RPGForge Logo" /><br/>
-  <sub>RPGForge v1.0.0 · <a href="LICENSE">License</a></sub>
+  <img src="assets/logo-rpgforge.svg" width="56" alt="RPGForge Isometric Hex Emblem" /><br/>
+  <sub><strong>RPGFORGE</strong> · v1.0.0 · <a href="https://github.com/zhufyer/RPGForge/releases/tag/v1.0.0">Releases</a> · <a href="LICENSE">License</a></sub>
 </p>

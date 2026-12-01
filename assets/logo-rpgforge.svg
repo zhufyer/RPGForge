@@ -1,97 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <defs>
-    <radialGradient id="bgGlow" cx="50%" cy="42%" r="65%">
-      <stop offset="0%" stop-color="#11243B"/>
-      <stop offset="55%" stop-color="#09101B"/>
-      <stop offset="100%" stop-color="#04060B"/>
-    </radialGradient>
-    <linearGradient id="outerFrame" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.55"/>
-      <stop offset="45%" stop-color="#334155" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0.35"/>
-    </linearGradient>
-    <linearGradient id="hexOuter" x1="12%" y1="5%" x2="88%" y2="95%">
-      <stop offset="0%" stop-color="#E2E8F0"/>
-      <stop offset="32%" stop-color="#94A3B8"/>
-      <stop offset="68%" stop-color="#475569"/>
-      <stop offset="100%" stop-color="#1E293B"/>
-    </linearGradient>
-    <linearGradient id="hexInner" x1="18%" y1="10%" x2="82%" y2="90%">
-      <stop offset="0%" stop-color="#132236"/>
-      <stop offset="55%" stop-color="#0B1320"/>
-      <stop offset="100%" stop-color="#060A12"/>
-    </linearGradient>
-    <linearGradient id="cyanRim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#67E8F9"/>
-      <stop offset="50%" stop-color="#22D3EE"/>
-      <stop offset="100%" stop-color="#2563EB"/>
-    </linearGradient>
-    <linearGradient id="bladeLeft" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#ECFEFF"/>
-      <stop offset="40%" stop-color="#67E8F9"/>
-      <stop offset="100%" stop-color="#0284C7"/>
-    </linearGradient>
-    <linearGradient id="bladeRight" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="55%" stop-color="#0284C7"/>
-      <stop offset="100%" stop-color="#1E3A8A"/>
-    </linearGradient>
-    <linearGradient id="anvilMetal" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F1F5F9"/>
-      <stop offset="45%" stop-color="#94A3B8"/>
-      <stop offset="100%" stop-color="#334155"/>
-    </linearGradient>
-    <radialGradient id="corePulse" cx="50%" cy="48%" r="42%">
-      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.32"/>
-      <stop offset="65%" stop-color="#2563EB" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#060609"/>
+  <!-- Subtle Outer Guide Hexagon -->
+  <polygon points="256,48 436,152 436,360 256,464 76,360 76,152" fill="#0E0E14" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>
 
-  <!-- Squircle Obsidian Canvas -->
-  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#bgGlow)"/>
-  <rect x="11" y="11" width="490" height="490" rx="109" fill="none" stroke="url(#outerFrame)" stroke-width="5"/>
+  <!-- Deep Offset Shadow -->
+  <polygon points="256,96 408,184 408,360 256,448 104,360 104,184" fill="#000000" opacity="0.78"/>
 
-  <!-- Ambient Forge Glow -->
-  <circle cx="256" cy="248" r="190" fill="url(#corePulse)"/>
+  <!-- 3-Plane Architectural Isometric Cube-Hexagon -->
+  <!-- Top Lit Face (Pure Crisp White) -->
+  <polygon points="256,80 406,166 256,253 106,166" fill="#FFFFFF"/>
+  <!-- Left Brushed-Silver Face -->
+  <polygon points="106,166 256,253 256,426 106,340" fill="#A6A6B4"/>
+  <!-- Right Deep-Graphite Shadow Face -->
+  <polygon points="406,166 256,253 256,426 406,340" fill="#4A4A56"/>
 
-  <!-- Forged Titanium Outer Hexagon -->
-  <polygon points="256,56 426,154 426,350 256,448 86,350 86,154"
-           fill="url(#hexOuter)"/>
-  <!-- Beveled Dark Obsidian Inner Hexagon -->
-  <polygon points="256,78 407,165 407,339 256,426 105,339 105,165"
-           fill="url(#hexInner)"/>
-  <!-- Luminous Electric-Cyan Inner Chamfer -->
-  <polygon points="256,92 395,172 395,332 256,412 117,332 117,172"
-           fill="none" stroke="url(#cyanRim)" stroke-width="5" stroke-linejoin="round" opacity="0.9"/>
+  <!-- Razor Specular Top Edge Highlight -->
+  <polyline points="106,166 256,80 406,166" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>
 
-  <!-- Subtle Forged Diagonal Plate Facets inside Hex -->
-  <polygon points="256,92 395,172 256,252 117,172" fill="#38BDF8" opacity="0.06"/>
+  <!-- Recessed Deep Obsidian Inner Hexagon -->
+  <polygon points="256,124 368,189 368,319 256,384 144,319 144,189" fill="#09090E"/>
+  <polyline points="144,319 144,189 256,124 368,189" fill="none" stroke="#FFFFFF" stroke-opacity="0.30" stroke-width="2.2"/>
+  <polyline points="368,189 368,319 256,384 144,319" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5"/>
 
-  <!-- Winged Forged Anvil Base -->
-  <path d="M 152,326 L 360,326 L 336,354 L 352,374 L 160,374 L 176,354 Z" fill="url(#anvilMetal)"/>
-  <path d="M 176,354 L 336,354 L 326,365 L 186,365 Z" fill="#0F172A" opacity="0.55"/>
-
-  <!-- Forged Crossguard Wings -->
-  <path d="M 140,262 L 216,248 L 256,266 L 296,248 L 372,262 L 344,292 L 288,284 L 256,302 L 224,284 L 168,292 Z"
-        fill="url(#anvilMetal)"/>
-  <path d="M 158,266 L 218,256 L 256,272 L 294,256 L 354,266 L 340,280 L 256,288 L 172,280 Z"
-        fill="url(#cyanRim)" opacity="0.28"/>
-
-  <!-- Broadsword Blade (Dual-Facet Metallic Bevel) -->
-  <polygon points="256,102 222,162 232,272 256,290" fill="url(#bladeLeft)"/>
-  <polygon points="256,102 290,162 280,272 256,290" fill="url(#bladeRight)"/>
-
-  <!-- Central Fuller Spine Highlight -->
-  <line x1="256" y1="112" x2="256" y2="276" stroke="#ECFEFF" stroke-width="4" stroke-linecap="round" opacity="0.88"/>
-
-  <!-- Sword Grip & Pommel Jewel -->
-  <rect x="245" y="294" width="22" height="44" rx="4" fill="#334155"/>
-  <rect x="249" y="298" width="6" height="36" rx="2" fill="#94A3B8" opacity="0.7"/>
-  <polygon points="256,336 274,352 256,368 238,352" fill="url(#cyanRim)"/>
-  <polygon points="256,343 265,352 256,361 247,352" fill="#ECFEFF"/>
-
-  <!-- Luminous Forge Core Diamond at Crossguard Center -->
-  <polygon points="256,252 273,270 256,288 239,270" fill="#0B1320" stroke="#67E8F9" stroke-width="3.5"/>
-  <polygon points="256,260 265,270 256,280 247,270" fill="#ECFEFF"/>
+  <!-- Sculpted Precision Forged Longsword -->
+  <!-- Blade Left Lit / Right Shadow -->
+  <polygon points="256,144 226,272 256,286" fill="#FFFFFF"/>
+  <polygon points="256,144 286,272 256,286" fill="#8E8E9C"/>
+  <line x1="256" y1="176" x2="256" y2="274" stroke="#09090D" stroke-opacity="0.6" stroke-width="2.5"/>
+  <!-- Winged Crossguard -->
+  <polygon points="188,274 256,294 324,274 310,300 256,316 202,300" fill="#FFFFFF"/>
+  <polygon points="256,294 324,274 310,300 256,316" fill="#9A9AA8"/>
+  <!-- Grip & Diamond Pommel -->
+  <rect x="246" y="310" width="20" height="32" rx="4" fill="#D4D4DE"/>
+  <rect x="256" y="310" width="10" height="32" rx="2" fill="#8C8C9A"/>
+  <polygon points="256,338 272,354 256,370 240,354" fill="#FFFFFF"/>
+  <polygon points="256,338 272,354 256,370" fill="#A2A2B0"/>
 </svg>

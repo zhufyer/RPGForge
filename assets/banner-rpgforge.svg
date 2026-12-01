@@ -1,122 +1,106 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360">
-  <defs>
-    <linearGradient id="bBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#070B14"/>
-      <stop offset="52%" stop-color="#0B1322"/>
-      <stop offset="100%" stop-color="#050810"/>
-    </linearGradient>
-    <radialGradient id="bGlowL" cx="22%" cy="50%" r="42%">
-      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.22"/>
-      <stop offset="60%" stop-color="#2563EB" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="bGlowR" cx="84%" cy="55%" r="36%">
-      <stop offset="0%" stop-color="#478CBF" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="bBorder" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.65"/>
-      <stop offset="50%" stop-color="#334155" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#478CBF" stop-opacity="0.65"/>
-    </linearGradient>
-    <linearGradient id="bSlash" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#22D3EE" stop-opacity="0"/>
-      <stop offset="45%" stop-color="#22D3EE" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="bHexOuter" x1="12%" y1="5%" x2="88%" y2="95%">
-      <stop offset="0%" stop-color="#E2E8F0"/>
-      <stop offset="40%" stop-color="#94A3B8"/>
-      <stop offset="100%" stop-color="#334155"/>
-    </linearGradient>
-    <linearGradient id="bBladeL" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#ECFEFF"/>
-      <stop offset="45%" stop-color="#67E8F9"/>
-      <stop offset="100%" stop-color="#0284C7"/>
-    </linearGradient>
-    <linearGradient id="bBladeR" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#1E3A8A"/>
-    </linearGradient>
-    <linearGradient id="bCyan" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#67E8F9"/>
-      <stop offset="100%" stop-color="#2563EB"/>
-    </linearGradient>
-  </defs>
+  <!-- Deep Obsidian Void Base -->
+  <rect width="1280" height="360" fill="#060609"/>
 
-  <!-- Main Banner Canvas -->
-  <rect x="2" y="2" width="1276" height="356" rx="28" fill="url(#bBg)" stroke="url(#bBorder)" stroke-width="2.5"/>
-  <rect x="2" y="2" width="1276" height="356" rx="28" fill="url(#bGlowL)"/>
-  <rect x="2" y="2" width="1276" height="356" rx="28" fill="url(#bGlowR)"/>
+  <!-- Subtle Architectural Diagonal Facet Planes -->
+  <polygon points="0,0 520,0 364,360 0,360" fill="#0B0B11"/>
+  <polygon points="960,0 1280,0 1280,360 1110,360" fill="#0A0A10"/>
+  <line x1="520" y1="0" x2="364" y2="360" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.5"/>
+  <line x1="960" y1="0" x2="1110" y2="360" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1.5"/>
 
-  <!-- Architectural Diagonal Slash Accents -->
-  <line x1="780" y1="358" x2="1060" y2="2" stroke="url(#bSlash)" stroke-width="2"/>
-  <line x1="818" y1="358" x2="1098" y2="2" stroke="url(#bSlash)" stroke-width="1" opacity="0.5"/>
-  <line x1="940" y1="358" x2="1220" y2="2" stroke="url(#bSlash)" stroke-width="1.5" opacity="0.35"/>
+  <!-- Subtle Background Geometric Wireframe Hexagons (Right Field) -->
+  <polygon points="1095,60 1180,109 1180,207 1095,256 1010,207 1010,109" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1.5"/>
+  <polygon points="1180,158 1248,198 1248,278 1180,318 1112,278 1112,198" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.2"/>
+  <polygon points="1095,116 1143,144 1143,200 1095,228 1047,200 1047,144" fill="#0E0E15" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.2"/>
 
-  <!-- Left Master Logo Mark -->
-  <g transform="translate(68, 74) scale(0.415)">
-    <rect x="8" y="8" width="496" height="496" rx="112" fill="#080E19" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="8"/>
-    <polygon points="256,56 426,154 426,350 256,448 86,350 86,154" fill="url(#bHexOuter)"/>
-    <polygon points="256,78 407,165 407,339 256,426 105,339 105,165" fill="#09111E"/>
-    <polygon points="256,92 395,172 395,332 256,412 117,332 117,172" fill="none" stroke="url(#bCyan)" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M 152,326 L 360,326 L 336,354 L 352,374 L 160,374 L 176,354 Z" fill="url(#bHexOuter)"/>
-    <path d="M 140,262 L 216,248 L 256,266 L 296,248 L 372,262 L 344,292 L 288,284 L 256,302 L 224,284 L 168,292 Z" fill="url(#bHexOuter)"/>
-    <polygon points="256,102 222,162 232,272 256,290" fill="url(#bBladeL)"/>
-    <polygon points="256,102 290,162 280,272 256,290" fill="url(#bBladeR)"/>
-    <line x1="256" y1="112" x2="256" y2="276" stroke="#ECFEFF" stroke-width="4" stroke-linecap="round"/>
-    <rect x="245" y="294" width="22" height="44" rx="4" fill="#334155"/>
-    <polygon points="256,336 274,352 256,368 238,352" fill="url(#bCyan)"/>
-    <polygon points="256,343 265,352 256,361 247,352" fill="#ECFEFF"/>
-    <polygon points="256,252 273,270 256,288 239,270" fill="#0B1320" stroke="#67E8F9" stroke-width="4"/>
-    <polygon points="256,260 265,270 256,280 247,270" fill="#ECFEFF"/>
+  <!-- Outer Chamfered 45-Degree Razor Frame -->
+  <polygon points="34,18 1262,18 1262,326 1246,342 18,342 18,34" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+  <polyline points="18,68 18,34 34,18 82,18" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
+  <polyline points="1198,342 1246,342 1262,326 1262,292" fill="none" stroke="#A6A6B4" stroke-width="2.5"/>
+  <polygon points="1240,36 1246,42 1240,48 1234,42" fill="#FFFFFF" opacity="0.65"/>
+  <polygon points="40,312 46,318 40,324 34,318" fill="#A6A6B4" opacity="0.55"/>
+
+  <!-- HERO LEFT: Approved #2 Isometric Hex Engine & Blade Emblem -->
+  <g transform="translate(82, 50) scale(0.508)">
+    <polygon points="256,48 436,152 436,360 256,464 76,360 76,152" fill="#0E0E14" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2.5"/>
+    <polygon points="256,96 408,184 408,360 256,448 104,360 104,184" fill="#000000" opacity="0.82"/>
+    <polygon points="256,80 406,166 256,253 106,166" fill="#FFFFFF"/>
+    <polygon points="106,166 256,253 256,426 106,340" fill="#A6A6B4"/>
+    <polygon points="406,166 256,253 256,426 406,340" fill="#4A4A56"/>
+    <polyline points="106,166 256,80 406,166" fill="none" stroke="#FFFFFF" stroke-width="4"/>
+    <polygon points="256,124 368,189 368,319 256,384 144,319 144,189" fill="#09090E"/>
+    <polyline points="144,319 144,189 256,124 368,189" fill="none" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="2.5"/>
+    <polygon points="256,144 226,272 256,286" fill="#FFFFFF"/>
+    <polygon points="256,144 286,272 256,286" fill="#8E8E9C"/>
+    <line x1="256" y1="176" x2="256" y2="274" stroke="#09090D" stroke-opacity="0.65" stroke-width="3"/>
+    <polygon points="188,274 256,294 324,274 310,300 256,316 202,300" fill="#FFFFFF"/>
+    <polygon points="256,294 324,274 310,300 256,316" fill="#9A9AA8"/>
+    <rect x="246" y="310" width="20" height="32" rx="3" fill="#D4D4DE"/>
+    <rect x="256" y="310" width="10" height="32" rx="1" fill="#8C8C9A"/>
+    <polygon points="256,338 272,354 256,370 240,354" fill="#FFFFFF"/>
+    <polygon points="256,338 272,354 256,370" fill="#A2A2B0"/>
   </g>
 
-  <!-- Title & Studio Tagline -->
-  <text x="312" y="160" font-family="DejaVu Sans, Arial, sans-serif" font-weight="900" font-size="64" letter-spacing="1.5" fill="#F8FAFC">RPGForge</text>
+  <!-- Vertical Faceted Divider Blade -->
+  <line x1="376" y1="84" x2="376" y2="276" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5"/>
+  <polygon points="376,174 382,180 376,186 370,180" fill="#FFFFFF"/>
 
-  <!-- Clean Version Pill -->
-  <rect x="706" y="122" width="94" height="34" rx="17" fill="#0F2438" stroke="#38BDF8" stroke-width="1.8"/>
-  <text x="753" y="145" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="16" fill="#67E8F9">v1.0.0</text>
+  <!-- Top Eyebrow Chamfered Tag -->
+  <polygon points="434,76 708,76 696,102 422,102" fill="#14141D" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.2"/>
+  <polygon points="442,85 447,89 442,93 437,89" fill="#FFFFFF"/>
+  <text x="458" y="93" fill="#E4E4EE" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" letter-spacing="2">ANDROID RUNTIME HUB</text>
 
-  <text x="314" y="206" font-family="DejaVu Sans, Arial, sans-serif" font-weight="500" font-size="21" fill="#94A3B8">Play PC RPGs, Visual Novels &amp; Indie Games on Android</text>
+  <!-- CUSTOM 45-DEGREE CHAMFERED VECTOR WORDMARK: "RPGFORGE" (100% pure geometry!) -->
+  <g transform="translate(422, 122)">
+    <!-- R (x=0..48) -->
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M0,0 H38 L48,10 V26 L38,36 H14 V58 H0 Z M14,12 V24 H32 L34,22 V14 L32,12 Z"/>
+    <polygon points="20,34 34,34 48,58 34,58" fill="#C4C4D2"/>
+    <polygon points="20,34 34,34 38,41 24,41" fill="#525260"/>
 
-  <!-- Clean Supported Engine Pills -->
-  <g transform="translate(314, 238)">
-    <rect x="0" y="0" width="148" height="36" rx="10" fill="#0C1926" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.4"/>
-    <circle cx="20" cy="18" r="5" fill="#38BDF8"/>
-    <text x="36" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#E2E8F0">RPG Maker</text>
+    <!-- P (x=64..112) -->
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M64,0 H102 L112,10 V28 L102,38 H78 V58 H64 Z M78,12 V26 H96 L98,24 V14 L96,12 Z"/>
 
-    <rect x="162" y="0" width="136" height="36" rx="10" fill="#1F0D1A" stroke="#F43F5E" stroke-opacity="0.55" stroke-width="1.4"/>
-    <circle cx="182" cy="18" r="5" fill="#FB7185"/>
-    <text x="198" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#E2E8F0">Ren'Py 7/8</text>
+    <!-- G (x=128..178) -->
+    <path fill="#FFFFFF" d="M138,0 H178 V12 H144 L142,14 V44 L144,46 H164 V34 H152 V24 H178 V48 L168,58 H138 L128,48 V10 Z"/>
 
-    <rect x="312" y="0" width="136" height="36" rx="10" fill="#0B1C2E" stroke="#478CBF" stroke-opacity="0.65" stroke-width="1.4"/>
-    <circle cx="332" cy="18" r="5" fill="#478CBF"/>
-    <text x="348" y="23" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#E2E8F0">Godot 3/4</text>
+    <!-- F (x=202..248) -->
+    <polygon points="202,0 248,0 242,12 216,12 216,24 242,24 236,36 216,36 216,58 202,58" fill="#FFFFFF"/>
+
+    <!-- O (x=264..314) -->
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M274,0 H304 L314,10 V48 L304,58 H274 L264,48 V10 Z M278,12 V46 H300 V12 Z"/>
+
+    <!-- R (x=330..378) -->
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M330,0 H368 L378,10 V26 L368,36 H344 V58 H330 Z M344,12 V24 H362 L364,22 V14 L362,12 Z"/>
+    <polygon points="350,34 364,34 378,58 364,58" fill="#C4C4D2"/>
+    <polygon points="350,34 364,34 368,41 354,41" fill="#525260"/>
+
+    <!-- G (x=394..444) -->
+    <path fill="#FFFFFF" d="M404,0 H444 V12 H410 L408,14 V44 L410,46 H430 V34 H418 V24 H444 V48 L434,58 H404 L394,48 V10 Z"/>
+
+    <!-- E (x=460..506) -->
+    <polygon points="460,0 506,0 500,12 474,12 474,23 498,23 492,35 474,35 474,46 506,46 500,58 460,58" fill="#FFFFFF"/>
   </g>
 
-  <!-- Right-Side Minimal Studio Engine Showcase Tiles -->
-  <g transform="translate(920, 72)">
-    <rect x="0" y="0" width="304" height="216" rx="22" fill="#09101C" fill-opacity="0.90" stroke="#1E293B" stroke-width="1.8"/>
-    <text x="24" y="34" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="11.5" letter-spacing="2" fill="#64748B">MODULAR ENGINES</text>
+  <!-- Razor Underline Rule -->
+  <rect x="422" y="196" width="178" height="3" fill="#FFFFFF"/>
+  <rect x="606" y="196" width="322" height="1.5" fill="#4A4A56"/>
 
-    <!-- Row 1: RPG Maker -->
-    <rect x="20" y="50" width="264" height="44" rx="12" fill="#0E1726" stroke="#1E293B" stroke-width="1"/>
-    <circle cx="42" cy="72" r="6.5" fill="#38BDF8"/>
-    <text x="60" y="77" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#F1F5F9">RPG Maker</text>
-    <text x="268" y="77" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="12" fill="#94A3B8">2K – MZ</text>
+  <!-- Tagline -->
+  <text x="422" y="232" fill="#B2B2C0" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="16" font-weight="400">Play PC RPGs, Visual Novels &amp; Indie Games Natively on Android</text>
 
-    <!-- Row 2: Ren'Py -->
-    <rect x="20" y="104" width="264" height="44" rx="12" fill="#0E1726" stroke="#1E293B" stroke-width="1"/>
-    <circle cx="42" cy="126" r="6.5" fill="#FB7185"/>
-    <text x="60" y="131" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#F1F5F9">Ren'Py</text>
-    <text x="268" y="131" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="12" fill="#94A3B8">8.5 · 7.7</text>
+  <!-- 3 Sharp Chamfered Engine Spec Chips -->
+  <g transform="translate(422, 256)">
+    <polygon points="10,0 166,0 166,24 156,34 0,34 0,10" fill="#FFFFFF"/>
+    <text x="83" y="21.5" text-anchor="middle" fill="#060609" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">RPG MAKER</text>
 
-    <!-- Row 3: Godot -->
-    <rect x="20" y="158" width="264" height="44" rx="12" fill="#0E1726" stroke="#1E293B" stroke-width="1"/>
-    <circle cx="42" cy="180" r="6.5" fill="#478CBF"/>
-    <text x="60" y="185" font-family="DejaVu Sans, Arial, sans-serif" font-weight="700" font-size="14" fill="#F1F5F9">Godot</text>
-    <text x="268" y="185" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-weight="600" font-size="12" fill="#94A3B8">4.7 · 3.6</text>
+    <polygon points="190,0 350,0 350,24 340,34 180,34 180,10" fill="#12121A" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="1.3"/>
+    <text x="265" y="21.5" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">REN'PY 8 / 7</text>
+
+    <polygon points="374,0 534,0 534,24 524,34 364,34 364,10" fill="#12121A" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="1.3"/>
+    <text x="449" y="21.5" text-anchor="middle" fill="#FFFFFF" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">GODOT 4 / 3</text>
   </g>
+
+  <!-- Right Spec Column -->
+  <text x="1226" y="96" text-anchor="end" fill="#FFFFFF" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="1.2">v1.0.0</text>
+  <text x="1226" y="116" text-anchor="end" fill="#8E8E9C" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="10.5" font-weight="600" letter-spacing="1">ARM64 // ARMV7</text>
 </svg>
