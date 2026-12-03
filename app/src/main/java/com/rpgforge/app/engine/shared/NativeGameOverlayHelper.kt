@@ -553,7 +553,7 @@ object NativeGameOverlayHelper {
 
         val confirmBtn = TextView(activity).apply {
             text = "Confirm"
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#060609"))
             textSize = 14f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -787,32 +787,171 @@ object NativeGameOverlayHelper {
         return iv
     }
 
-    fun createMenuPillView(activity: Activity, strokeHex: String): LinearLayout {
-        return LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(activity, 11), dp(activity, 7), dp(activity, 12), dp(activity, 7))
-            alpha = 0.86f
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpF(activity, 2f)
-                setColor(Color.parseColor("#DD0A0A0F"))
-                setStroke(dp(activity, 1), Color.parseColor(strokeHex))
-            }
+    /**
+     * Pure sharp monochrome isometric hexagonal menu button with 3 crisp horizontal bars (≡).
+     * Zero "RF"/"RE" text — matches the forged RPGForge monochrome theme across all native engines.
+     */
+    fun createMenuPillView(activity: Activity, @Suppress("UNUSED_PARAMETER") strokeHex: String): View {
+        val sz = dp(activity, 46)
+        return HexMenuButtonView(activity).apply {
+            alpha = 0.90f
             elevation = dpF(activity, 8f)
-            addView(
-                createVectorIcon(activity, "ic_rf_menu", "#E2E8F0", 15),
-                LinearLayout.LayoutParams(dp(activity, 15), dp(activity, 15)).apply {
-                    marginEnd = dp(activity, 6)
-                }
+            layoutParams = FrameLayout.LayoutParams(sz, sz)
+        }
+    }
+
+    /**
+     * Separate draggable monochrome hexagonal GameGuardian floating trigger button (GG reticle emblem).
+     */
+    fun createGgFloatingButtonView(activity: Activity): View {
+        val sz = dp(activity, 46)
+        return HexGgButtonView(activity).apply {
+            alpha = 0.90f
+            elevation = dpF(activity, 8f)
+            layoutParams = FrameLayout.LayoutParams(sz, sz)
+        }
+    }
+
+    private class HexMenuButtonView(activity: Activity) : View(activity) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.parseColor("#38FFFFFF")
+        }
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.MITER
+        }
+        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.BUTT
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val s = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 46f, resources.displayMetrics).toInt()
+            setMeasuredDimension(s, s)
+        }
+
+        private fun hexPath(cx: Float, cy: Float, r: Float): Path {
+            val p = Path()
+            for (i in 0..5) {
+                val a = Math.toRadians((60 * i - 90).toDouble())
+                val x = cx + r * kotlin.math.cos(a).toFloat()
+                val y = cy + r * kotlin.math.sin(a).toFloat()
+                if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+            }
+            p.close()
+            return p
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            val d = resources.displayMetrics.density
+
+            val outer = hexPath(cx, cy, minOf(w, h) * 0.46f)
+            val inner = hexPath(cx, cy, minOf(w, h) * 0.38f)
+
+            fillPaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#EC16161F"), Color.parseColor("#F0060609"), Shader.TileMode.CLAMP)
+            canvas.drawPath(outer, fillPaint)
+
+            innerPaint.strokeWidth = 1f * d
+            canvas.drawPath(inner, innerPaint)
+
+            borderPaint.strokeWidth = 1.6f * d
+            borderPaint.shader = LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(Color.WHITE, Color.parseColor("#5A5A68"), Color.parseColor("#C8C8D6")),
+                null,
+                Shader.TileMode.CLAMP
             )
-            addView(TextView(activity).apply {
-                text = "RF"
-                setTextColor(Color.WHITE)
-                textSize = 12f
-                letterSpacing = 0.06f
-                typeface = loadGoogleFont(activity, bold = true)
-            })
+            canvas.drawPath(outer, borderPaint)
+
+            // 3 sharp monochrome theme horizontal bars (≡)
+            barPaint.strokeWidth = 2.1f * d
+            val halfW = w * 0.19f
+            val midHalfW = w * 0.22f
+            val gap = h * 0.125f
+            canvas.drawLine(cx - halfW, cy - gap, cx + halfW, cy - gap, barPaint)
+            canvas.drawLine(cx - midHalfW, cy, cx + midHalfW, cy, barPaint)
+            canvas.drawLine(cx - halfW, cy + gap, cx + halfW, cy + gap, barPaint)
+        }
+    }
+
+    private class HexGgButtonView(activity: Activity) : View(activity) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.parseColor("#44FFFFFF")
+        }
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.MITER
+        }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+        private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#CCFFFFFF")
+            style = Paint.Style.STROKE
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val s = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 46f, resources.displayMetrics).toInt()
+            setMeasuredDimension(s, s)
+        }
+
+        private fun hexPath(cx: Float, cy: Float, r: Float): Path {
+            val p = Path()
+            for (i in 0..5) {
+                val a = Math.toRadians((60 * i - 90).toDouble())
+                val x = cx + r * kotlin.math.cos(a).toFloat()
+                val y = cy + r * kotlin.math.sin(a).toFloat()
+                if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+            }
+            p.close()
+            return p
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            val d = resources.displayMetrics.density
+
+            val outer = hexPath(cx, cy, minOf(w, h) * 0.46f)
+            val inner = hexPath(cx, cy, minOf(w, h) * 0.37f)
+
+            fillPaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#EE1A1A24"), Color.parseColor("#F2050508"), Shader.TileMode.CLAMP)
+            canvas.drawPath(outer, fillPaint)
+
+            innerPaint.strokeWidth = 1f * d
+            canvas.drawPath(inner, innerPaint)
+
+            borderPaint.strokeWidth = 1.7f * d
+            borderPaint.shader = LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(Color.WHITE, Color.parseColor("#6E6E7E"), Color.WHITE),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(outer, borderPaint)
+
+            // Memory-reticle notches at top & bottom vertices
+            tickPaint.strokeWidth = 1.4f * d
+            canvas.drawLine(cx, h * 0.14f, cx, h * 0.22f, tickPaint)
+            canvas.drawLine(cx, h * 0.78f, cx, h * 0.86f, tickPaint)
+
+            // Razor monochrome "GG" monogram
+            textPaint.textSize = h * 0.29f
+            val fm = textPaint.fontMetrics
+            canvas.drawText("GG", cx, cy - (fm.ascent + fm.descent) * 0.5f, textPaint)
         }
     }
 

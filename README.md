@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zhufyer/RPGForge/releases/download/v1.1.0/RPGForge-v1.1.0.apk">
-    <img src="https://img.shields.io/badge/DOWNLOAD-RPGFORGE%20v1.1.0-FFFFFF?style=for-the-badge&logo=android&logoColor=060609&labelColor=14141C" alt="Download RPGForge v1.1.0" />
+  <a href="https://github.com/zhufyer/RPGForge/releases/download/v1.2.0/RPGForge-v1.2.0.apk">
+    <img src="https://img.shields.io/badge/DOWNLOAD-RPGFORGE%20v1.2.0-FFFFFF?style=for-the-badge&logo=android&logoColor=060609&labelColor=14141C" alt="Download RPGForge v1.2.0" />
   </a>
   <img src="https://img.shields.io/badge/ANDROID-8.0%2B-D4D4DE?style=for-the-badge&labelColor=0A0A0F" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/ARCH-ARM64%20%2F%2F%20ARMV7-A6A6B4?style=for-the-badge&labelColor=0A0A0F" alt="ARM64 // ARMv7" />

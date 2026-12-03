@@ -208,9 +208,9 @@ class WebLiveController(
         return raw == "OK"
     }
 
-    override suspend fun ggEditAll(newValue: String): Int {
+    override suspend fun ggEditAll(newValue: String, incrementStep: Double): Int {
         val sv = JSONObject.quote(newValue)
-        val raw = evalJs("window.RPGForgeGG ? window.RPGForgeGG.editAll($sv) : '0'")
+        val raw = evalJs("window.RPGForgeGG ? window.RPGForgeGG.editAll($sv, $incrementStep) : '0'")
         return raw?.toIntOrNull() ?: 0
     }
 
@@ -219,8 +219,20 @@ class WebLiveController(
         val sl = JSONObject.quote(entry.label)
         val st = JSONObject.quote(entry.type)
         val sv = JSONObject.quote(entry.value)
-        val raw = evalJs("window.RPGForgeGG ? window.RPGForgeGG.setFreeze($sid, $sl, $st, $sv, $enabled) : '[]'")
+        val raw = evalJs(
+            "window.RPGForgeGG ? window.RPGForgeGG.setFreeze($sid, $sl, $st, $sv, $enabled, ${entry.freezeMode}, ${entry.rangeMin}, ${entry.rangeMax}) : '[]'"
+        )
         return parseScannerEntries(raw)
+    }
+
+    override suspend fun ggTimeJump(seconds: Double): String {
+        val raw = evalJs("window.RPGForgeGG ? window.RPGForgeGG.timeJump($seconds) : '0'")
+        return "Clock jumped +${seconds.toInt()}s (total offset ${raw ?: "0"}s)"
+    }
+
+    override suspend fun ggSetPaused(paused: Boolean): Boolean {
+        evalJs("window.RPGForgeGG && window.RPGForgeGG.setPaused($paused)")
+        return paused
     }
 
     override suspend fun ggGetFrozen(): List<ScannerEntry> {
@@ -256,7 +268,10 @@ class WebLiveController(
                     label = o.optString("label"),
                     type = o.optString("type", "DWORD"),
                     value = o.optString("value", "0"),
-                    frozen = o.optBoolean("frozen", false)
+                    frozen = o.optBoolean("frozen", false),
+                    freezeMode = o.optInt("freezeMode", 0),
+                    rangeMin = o.optDouble("rangeMin", 0.0),
+                    rangeMax = o.optDouble("rangeMax", 999999.0)
                 )
             )
         }

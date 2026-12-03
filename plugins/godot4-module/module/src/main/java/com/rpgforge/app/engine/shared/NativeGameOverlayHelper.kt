@@ -724,32 +724,70 @@ object NativeGameOverlayHelper {
         return iv
     }
 
-    fun createMenuPillView(activity: Activity, strokeHex: String): LinearLayout {
-        return LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(activity, 11), dp(activity, 7), dp(activity, 12), dp(activity, 7))
-            alpha = 0.86f
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpF(activity, 18f)
-                setColor(Color.parseColor("#CC10161E"))
-                setStroke(dp(activity, 1), Color.parseColor(strokeHex))
-            }
+    fun createMenuPillView(activity: Activity, @Suppress("UNUSED_PARAMETER") strokeHex: String): View {
+        val sz = dp(activity, 46)
+        return HexMenuButtonView(activity).apply {
+            alpha = 0.90f
             elevation = dpF(activity, 8f)
-            addView(
-                createVectorIcon(activity, "ic_rf_menu", "#E2E8F0", 15),
-                LinearLayout.LayoutParams(dp(activity, 15), dp(activity, 15)).apply {
-                    marginEnd = dp(activity, 6)
-                }
-            )
-            addView(TextView(activity).apply {
-                text = "RF"
-                setTextColor(Color.WHITE)
-                textSize = 12f
-                letterSpacing = 0.06f
-                typeface = loadGoogleFont(activity, bold = true)
-            })
+            layoutParams = FrameLayout.LayoutParams(sz, sz)
+        }
+    }
+
+    private class HexMenuButtonView(activity: Activity) : View(activity) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val innerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.parseColor("#38FFFFFF")
+        }
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.MITER
+        }
+        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.BUTT
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val s = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 46f, resources.displayMetrics).toInt()
+            setMeasuredDimension(s, s)
+        }
+
+        private fun hexPath(cx: Float, cy: Float, r: Float): Path {
+            val p = Path()
+            for (i in 0..5) {
+                val a = Math.toRadians((60 * i - 90).toDouble())
+                val x = cx + r * kotlin.math.cos(a).toFloat()
+                val y = cy + r * kotlin.math.sin(a).toFloat()
+                if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+            }
+            p.close()
+            return p
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            val d = resources.displayMetrics.density
+            val outer = hexPath(cx, cy, minOf(w, h) * 0.46f)
+            val inner = hexPath(cx, cy, minOf(w, h) * 0.38f)
+            fillPaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#EC16161F"), Color.parseColor("#F0060609"), Shader.TileMode.CLAMP)
+            canvas.drawPath(outer, fillPaint)
+            innerPaint.strokeWidth = 1f * d
+            canvas.drawPath(inner, innerPaint)
+            borderPaint.strokeWidth = 1.6f * d
+            borderPaint.shader = LinearGradient(0f, 0f, w, h, intArrayOf(Color.WHITE, Color.parseColor("#5A5A68"), Color.parseColor("#C8C8D6")), null, Shader.TileMode.CLAMP)
+            canvas.drawPath(outer, borderPaint)
+            barPaint.strokeWidth = 2.1f * d
+            val halfW = w * 0.19f
+            val midHalfW = w * 0.22f
+            val gap = h * 0.125f
+            canvas.drawLine(cx - halfW, cy - gap, cx + halfW, cy - gap, barPaint)
+            canvas.drawLine(cx - midHalfW, cy, cx + midHalfW, cy, barPaint)
+            canvas.drawLine(cx - halfW, cy + gap, cx + halfW, cy + gap, barPaint)
         }
     }
 

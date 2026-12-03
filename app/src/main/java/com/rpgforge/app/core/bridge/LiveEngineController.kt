@@ -38,32 +38,31 @@ interface LiveEngineController {
     suspend fun setFrameGenMode(mode: FrameGenMode): FrameGenStats = FrameGenStats(mode = mode)
     suspend fun getFrameGenStats(): FrameGenStats = FrameGenStats()
 
-    // ── GameGuardian-Style Scanner, Refine & Freeze (defaults to native /proc/self/mem scanner) ──
+    // ── GameGuardian-Style Scanner, Refine, Freeze, Memory Editor & Time Jump ──
     private fun mapConditionCode(condition: String): Int = when (condition.uppercase()) {
         "CHANGED" -> NativeMemoryScanner.COND_CHANGED
         "UNCHANGED" -> NativeMemoryScanner.COND_UNCHANGED
         "INCREASED" -> NativeMemoryScanner.COND_INCREASED
         "DECREASED" -> NativeMemoryScanner.COND_DECREASED
         "FUZZY" -> NativeMemoryScanner.COND_FUZZY
+        "NOT_EQUAL" -> NativeMemoryScanner.COND_NOT_EQUAL
+        "GREATER" -> NativeMemoryScanner.COND_GREATER
+        "LESS" -> NativeMemoryScanner.COND_LESS
+        "RANGE" -> NativeMemoryScanner.COND_RANGE
+        "INC_BY" -> NativeMemoryScanner.COND_INC_BY
+        "DEC_BY" -> NativeMemoryScanner.COND_DEC_BY
         else -> NativeMemoryScanner.COND_EXACT
     }
 
     suspend fun ggNewScan(query: String, typeFilter: String, condition: String): ScannerResponse {
-        val code = when (typeFilter.uppercase()) {
-            "FLOAT" -> NativeMemoryScanner.TYPE_FLOAT
-            "DOUBLE" -> NativeMemoryScanner.TYPE_DOUBLE
-            "QWORD" -> NativeMemoryScanner.TYPE_QWORD
-            else -> NativeMemoryScanner.TYPE_DWORD
-        }
+        val code = NativeMemoryScanner.parseTypeCode(typeFilter)
         val condCode = mapConditionCode(condition)
-        val numVal = query.trim().toDoubleOrNull() ?: 0.0
-        return NativeMemoryScanner.newScan(code, condCode, numVal)
+        return NativeMemoryScanner.smartNewScan(query, code, condCode)
     }
 
     suspend fun ggRefineScan(query: String, condition: String): ScannerResponse {
         val condCode = mapConditionCode(condition)
-        val numVal = query.trim().toDoubleOrNull() ?: 0.0
-        return NativeMemoryScanner.refine(condCode, numVal)
+        return NativeMemoryScanner.smartRefine(query, condCode)
     }
 
     suspend fun ggResetScan(): ScannerResponse {
@@ -77,21 +76,34 @@ interface LiveEngineController {
         return NativeMemoryScanner.writeValue(addr, NativeMemoryScanner.TYPE_DWORD, numVal)
     }
 
-    suspend fun ggEditAll(newValue: String): Int {
+    suspend fun ggEditAll(newValue: String, incrementStep: Double = 0.0): Int {
         val numVal = newValue.trim().toDoubleOrNull() ?: return 0
-        return NativeMemoryScanner.writeAll(numVal)
+        return NativeMemoryScanner.writeAll(numVal, incrementStep)
     }
 
     suspend fun ggSetFreeze(entry: ScannerEntry, enabled: Boolean): List<ScannerEntry> {
         val addr = if (entry.rawAddr != 0L) entry.rawAddr else (entry.id.removePrefix("0x").removePrefix("0X").toLongOrNull(16) ?: 0L)
         val numVal = entry.value.trim().toDoubleOrNull() ?: 0.0
         if (addr != 0L) {
-            NativeMemoryScanner.setFreeze(addr, entry.nativeType, numVal, entry.label, enabled)
+            NativeMemoryScanner.setFreeze(
+                addr = addr,
+                type = entry.nativeType,
+                value = numVal,
+                label = entry.label,
+                enabled = enabled,
+                freezeMode = entry.freezeMode,
+                rangeMin = entry.rangeMin,
+                rangeMax = entry.rangeMax
+            )
         }
         return NativeMemoryScanner.getFrozenList()
     }
 
     suspend fun ggGetFrozen(): List<ScannerEntry> = NativeMemoryScanner.getFrozenList()
+
+    suspend fun ggTimeJump(seconds: Double): String = "Time jump (+${seconds.toInt()}s)"
+
+    suspend fun ggSetPaused(paused: Boolean): Boolean = paused
 
     fun restartGame()
     fun exitGame()

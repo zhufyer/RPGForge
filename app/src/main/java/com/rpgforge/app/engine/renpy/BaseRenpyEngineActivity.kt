@@ -43,10 +43,13 @@ import com.rpgforge.app.core.storage.SettingsStore
 import com.rpgforge.app.engine.shared.FrameGenEngine
 import com.rpgforge.app.engine.shared.FrameGenMode
 import com.rpgforge.app.engine.shared.FrameGenStats
+import com.rpgforge.app.engine.shared.NativeCustomKeymapOverlay
 import com.rpgforge.app.engine.shared.NativeDrawerAction
 import com.rpgforge.app.engine.shared.NativeDrawerCallbacks
 import com.rpgforge.app.engine.shared.NativeFrameGenController
+import com.rpgforge.app.engine.shared.NativeGameGuardianOverlay
 import com.rpgforge.app.engine.shared.NativeGameOverlayHelper
+import com.rpgforge.app.engine.shared.NativeGgEngineBridge
 import org.json.JSONArray
 import org.json.JSONObject
 import org.libsdl.app.SDLActivity
@@ -75,6 +78,8 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     private var menuFabView: View? = null
     private var activeDrawerView: View? = null
     private var nativeFrameGen: NativeFrameGenController? = null
+    private var customKeymapOverlay: NativeCustomKeymapOverlay? = null
+    private var ggOverlay: NativeGameGuardianOverlay? = null
     private var currentFrameGenMode: FrameGenMode = FrameGenMode.OFF
     @Volatile
     private var latestFrameGenStats: FrameGenStats = FrameGenStats()
@@ -531,6 +536,10 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     override fun onDestroy() {
         runCatching { nativeFrameGen?.stop() }
         nativeFrameGen = null
+        runCatching { customKeymapOverlay?.destroy() }
+        customKeymapOverlay = null
+        runCatching { ggOverlay?.destroy() }
+        ggOverlay = null
         uiHandler.removeCallbacksAndMessages(null)
         runCatching { bridgeExecutor.shutdownNow() }
         super.onDestroy()
@@ -591,7 +600,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         )
         quickBarView = qBar
 
-        // 3. Draggable Floating Menu Handle
+        // 3. Draggable Pure Hexagonal 3-Line Menu Handle
         val fab = buildDraggableMenuPill()
         root.addView(
             fab,
@@ -605,6 +614,48 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             }
         )
         menuFabView = fab
+
+        // 4. Universal Per-Game Custom Keymap Overlay (drag/resize/add any PC key)
+        customKeymapOverlay = NativeCustomKeymapOverlay(
+            activity = this,
+            hostContainer = root,
+            gameKey = gameDir.ifBlank { gameTitle },
+            onKeyEvent = { androidKeyCode, pressed ->
+                runCatching {
+                    if (pressed) SDLActivity.onNativeKeyDown(androidKeyCode)
+                    else SDLActivity.onNativeKeyUp(androidKeyCode)
+                }
+            }
+        )
+
+        // 5. Separate Draggable GameGuardian Floating Button + 4-Tab Overlay
+        ggOverlay = NativeGameGuardianOverlay(
+            activity = this,
+            hostContainer = root,
+            bridge = object : NativeGgEngineBridge {
+                override val gameTitle: String get() = this@BaseRenpyEngineActivity.gameTitle
+                override val engineLabel: String get() = "Ren'Py ($engineShortBadge)"
+                override fun setSpeed(multiplier: Float) {
+                    triggerRenpyAction("speed:$multiplier", showToast = false)
+                }
+                override fun timeJump(seconds: Double) {
+                    triggerRenpyAction("time_jump:$seconds", showToast = true)
+                }
+                override fun openConsole() {
+                    openRenpyConsoleReliably()
+                }
+                override fun evalScript(code: String, onResult: (String) -> Unit) {
+                    evalRenpyPythonDirect(code, onResult)
+                }
+                override fun quickActions(): List<Pair<String, () -> Unit>> = listOf(
+                    "Dev Mode" to { triggerRenpyAction("toggle_developer", showToast = true) },
+                    "Skip Unseen" to { triggerRenpyAction("toggle_skip_unseen", showToast = true) },
+                    "Unlock Rollback" to { triggerRenpyAction("unlock_rollback", showToast = true) },
+                    "Open Console" to { openRenpyConsoleReliably() },
+                    "Live Python REPL" to { showLivePythonConsoleDialog() }
+                )
+            }
+        ).also { it.attachFloatingButton() }
     }
 
     private fun hideLoadingOverlay() {
@@ -784,6 +835,115 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         }
     }
 
+    /**
+     * Opens Ren'Py's native interactive developer console reliably:
+     * 1. Enables config.console & config.developer and runs renpy.store._console.enter() + Shift+O SDL2 key event via bridge.
+     * 2. Also sends physical SDL2 Shift+O fallback and raises soft keyboard so typing works immediately on touchscreens.
+     */
+    private fun openRenpyConsoleReliably() {
+        val port = resolveBridgePort()
+        if (port > 0) {
+            callRenpyBridge("POST", "/action", JSONObject().put("action", "console")) { resp ->
+                val ok = resp?.optBoolean("ok", false) == true
+                if (ok) {
+                    Toast.makeText(this, resp?.optString("message").orEmpty().ifBlank { "Ren'Py Console opened" }, Toast.LENGTH_SHORT).show()
+                    uiHandler.postDelayed({ toggleSoftKeyboard() }, 220L)
+                } else {
+                    sendShiftOCombo()
+                    showLivePythonConsoleDialog()
+                }
+            }
+        } else {
+            sendShiftOCombo()
+            Toast.makeText(this, "Sent Shift+O (Ren'Py starting…)", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun sendShiftOCombo() {
+        runCatching {
+            SDLActivity.onNativeKeyDown(KeyEvent.KEYCODE_SHIFT_LEFT)
+            uiHandler.postDelayed({
+                runCatching { SDLActivity.onNativeKeyDown(KeyEvent.KEYCODE_O) }
+                uiHandler.postDelayed({
+                    runCatching {
+                        SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_O)
+                        SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_SHIFT_LEFT)
+                    }
+                }, 70L)
+            }, 35L)
+        }
+    }
+
+    private fun evalRenpyPythonDirect(code: String, onResult: (String) -> Unit) {
+        val port = resolveBridgePort()
+        if (port <= 0) {
+            onResult("Error: Ren'Py bridge not ready yet")
+            return
+        }
+        callRenpyBridge("POST", "/exec", JSONObject().put("code", code)) { resp ->
+            val ok = resp?.optBoolean("ok", false) == true
+            val out = if (ok) {
+                resp?.optString("output").orEmpty().ifBlank { resp?.optString("message").orEmpty().ifBlank { "OK" } }
+            } else {
+                "Error: " + resp?.optString("error").orEmpty().ifBlank { "Execution failed" }
+            }
+            onResult(out)
+        }
+    }
+
+    private fun showLivePythonConsoleDialog() {
+        val history = StringBuilder(">>> RPGForge Live Ren'Py Python Console (renpy.store)\n")
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setBackgroundColor(Color.parseColor("#0A0A10"))
+        }
+        val outScroll = ScrollView(this)
+        val outTv = TextView(this).apply {
+            text = history.toString()
+            setTextColor(Color.parseColor("#E6E6F2"))
+            textSize = 11.5f
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        outScroll.addView(outTv)
+        box.addView(outScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(190)))
+
+        val input = EditText(this).apply {
+            hint = "e.g. money = 99999  or  renpy.jump('start')"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#7A7A8C"))
+            textSize = 12.5f
+            typeface = Typeface.MONOSPACE
+            setSingleLine(true)
+        }
+        box.addView(input)
+
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Ren'Py Live Console")
+            .setView(box)
+            .setPositiveButton("Execute", null)
+            .setNeutralButton("Native Shift+O") { _, _ -> openRenpyConsoleReliably() }
+            .setNegativeButton("Close", null)
+            .create()
+
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val cmd = input.text.toString().trim()
+                if (cmd.isEmpty()) return@setOnClickListener
+                history.append(">>> ").append(cmd).append('\n')
+                outTv.text = history.toString()
+                input.setText("")
+                evalRenpyPythonDirect(cmd) { res ->
+                    history.append(res).append('\n')
+                    outTv.text = history.toString()
+                    outScroll.post { outScroll.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
+        }
+        dlg.show()
+    }
+
     private fun sendSdlKeyTap(androidKeyCode: Int) {
         runCatching {
             SDLActivity.onNativeKeyDown(androidKeyCode)
@@ -822,6 +982,19 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     applyImmersiveFullscreen()
                 },
                 controlActions = listOf(
+                    NativeDrawerAction(
+                        title = "Design Custom Keymap",
+                        subtitle = "Add, drag, resize & bind any PC key for this game",
+                        badge = "EDIT"
+                    ) { customKeymapOverlay?.enterEditMode() },
+                    NativeDrawerAction(
+                        title = if (customKeymapOverlay?.isVisible() == true) "Hide Custom Keymap" else "Show Custom Keymap",
+                        subtitle = "Toggle your per-game custom touch keys overlay",
+                        badge = if (customKeymapOverlay?.isVisible() == true) "ON" else "OFF"
+                    ) {
+                        val next = !(customKeymapOverlay?.isVisible() ?: false)
+                        customKeymapOverlay?.setVisible(next)
+                    },
                     NativeDrawerAction("Game Menu", "Open in-game pause / save menu", "MENU") { triggerRenpyAction("game_menu", KeyEvent.KEYCODE_ESCAPE) },
                     NativeDrawerAction("Advance / Confirm", "Next dialogue line or select", "NEXT") { triggerRenpyAction("advance", KeyEvent.KEYCODE_ENTER) },
                     NativeDrawerAction("Rollback Dialogue", "Step back one scene/line", "BACK") { triggerRenpyAction("rollback", KeyEvent.KEYCODE_PAGE_UP) },
@@ -830,12 +1003,13 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     NativeDrawerAction("Hide / Show UI", "Clean screenshot / CG view", "HIDE") { triggerRenpyAction("hide_ui", KeyEvent.KEYCODE_H) }
                 ),
                 settingActions = listOf(
+                    NativeDrawerAction("Developer Console (Shift+O)", "Open native Ren'Py interactive console", "CON") { openRenpyConsoleReliably() },
+                    NativeDrawerAction("Live Python Console (Direct)", "Guaranteed live REPL on renpy.store", "REPL") { showLivePythonConsoleDialog() },
                     NativeDrawerAction("Quick Save", "Save immediately to quick slot", "SAVE") { triggerRenpyAction("quick_save", KeyEvent.KEYCODE_F5, showToast = true) },
                     NativeDrawerAction("Quick Load", "Reload latest quick save", "LOAD") { triggerRenpyAction("quick_load", KeyEvent.KEYCODE_F9, showToast = true) },
                     NativeDrawerAction("Toggle Developer Mode", "Unlock Shift+D dev menu & cheats", "DEV") { triggerRenpyAction("toggle_developer", showToast = true) },
                     NativeDrawerAction("Force Skip Unseen Text", "Allow skipping unread dialogue", "SKIP+") { triggerRenpyAction("toggle_skip_unseen", showToast = true) },
-                    NativeDrawerAction("Unlock Rollback Everywhere", "Force-enable dialogue rollback", "ROLL") { triggerRenpyAction("unlock_rollback", showToast = true) },
-                    NativeDrawerAction("Developer Console", "Open live Ren'Py script console", "CON") { triggerRenpyAction("console", showToast = true) }
+                    NativeDrawerAction("Unlock Rollback Everywhere", "Force-enable dialogue rollback", "ROLL") { triggerRenpyAction("unlock_rollback", showToast = true) }
                 ),
                 onBuildDataTab = { container, _ -> buildRenpyDataEditorTab(container) },
                 frameGenMode = { currentFrameGenMode },

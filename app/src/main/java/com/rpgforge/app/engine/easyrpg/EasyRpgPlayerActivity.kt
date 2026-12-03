@@ -32,14 +32,18 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.runtime.rememberCoroutineScope
 import com.rpgforge.app.core.model.ScreenRotationMode
 import com.rpgforge.app.ui.ingame.CustomizableGamepadOverlay
 import com.rpgforge.app.ui.ingame.ExitGameConfirmDialog
 import com.rpgforge.app.ui.ingame.FloatingGamepadButton
+import com.rpgforge.app.ui.ingame.FloatingGgButton
+import com.rpgforge.app.ui.ingame.GameGuardianOverlayDialog
 import com.rpgforge.app.ui.ingame.GamepadLayoutConfig
 import com.rpgforge.app.ui.ingame.InGameMenuPopup
 import com.rpgforge.app.ui.ingame.VisualKeyboardOverlay
 import com.rpgforge.app.ui.theme.RpgForgeTheme
+import kotlinx.coroutines.launch
 
 /**
  * Isolated `:engine_easyrpg` process Activity for RPG Maker 2000 & 2003.
@@ -47,6 +51,9 @@ import com.rpgforge.app.ui.theme.RpgForgeTheme
 class EasyRpgPlayerActivity : ComponentActivity() {
 
     private var menuOpen by mutableStateOf(false)
+    private var ggOpen by mutableStateOf(false)
+    private var ggSpeed by mutableStateOf(1.0f)
+    private var ggOpacity by mutableStateOf(0.88f)
     private var showTouchControls by mutableStateOf(true)
     private var showVisualKeyboard by mutableStateOf(false)
     private var editGamepadMode by mutableStateOf(false)
@@ -181,8 +188,37 @@ class EasyRpgPlayerActivity : ComponentActivity() {
                         )
                     }
 
-                    if (!menuOpen && !editGamepadMode) {
+                    val ggScope = rememberCoroutineScope()
+                    if (!menuOpen && !ggOpen && !editGamepadMode) {
                         FloatingGamepadButton(onClick = { menuOpen = true })
+                        FloatingGgButton(
+                            currentSpeed = ggSpeed,
+                            opacity = ggOpacity,
+                            onOpenGgWindow = { ggOpen = true },
+                            onSpeedChange = { spd ->
+                                ggSpeed = spd
+                                ggScope.launch { controller.setGameSpeed(spd) }
+                            }
+                        )
+                    }
+
+                    if (ggOpen) {
+                        GameGuardianOverlayDialog(
+                            gameTitle = gameTitle,
+                            engineLabel = "$engineLabel · EasyRPG",
+                            controller = controller,
+                            currentSpeed = ggSpeed,
+                            ggOpacity = ggOpacity,
+                            onSpeedChange = { spd ->
+                                ggSpeed = spd
+                                ggScope.launch { controller.setGameSpeed(spd) }
+                            },
+                            onOpacityChange = { ggOpacity = it },
+                            onDismiss = {
+                                ggOpen = false
+                                enableImmersiveMode()
+                            }
+                        )
                     }
 
                     if (menuOpen) {

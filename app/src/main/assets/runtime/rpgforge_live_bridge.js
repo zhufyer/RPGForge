@@ -1417,34 +1417,63 @@
     function matchesCondition(cur, prev, query, cond) {
       const c = (cond || "EXACT").toUpperCase();
       const qStr = String(query || "").trim();
-      const qNum = Number(qStr);
-      const qIsNum = qStr !== "" && !isNaN(qNum);
       const cIsNum = typeof cur === "number" && isFinite(cur);
       const pIsNum = typeof prev === "number" && isFinite(prev);
 
       if (c === "FUZZY") return cIsNum;
+      // Range syntax: min~max
+      if (qStr.indexOf("~") > 0 && (c === "EXACT" || c === "RANGE")) {
+        const rp = qStr.split("~");
+        const lo = Number(rp[0]), hi = Number(rp[1]);
+        if (!isNaN(lo) && !isNaN(hi) && cIsNum) {
+          return cur >= Math.min(lo, hi) - 0.05 && cur <= Math.max(lo, hi) + 0.05;
+        }
+      }
+      // Group syntax: v1;v2;v3 (matches any member of the group in live RPG state)
+      if (qStr.indexOf(";") > 0 && c === "EXACT") {
+        const gp = qStr.split("::")[0].split(";").map(function (s) { return Number(s.trim()); }).filter(function (n) { return !isNaN(n); });
+        if (gp.length >= 2 && cIsNum) {
+          for (let i = 0; i < gp.length; i++) {
+            if (Math.abs(cur - gp[i]) <= 0.05) return true;
+          }
+          return false;
+        }
+      }
+
+      const qNum = Number(qStr);
+      const qIsNum = qStr !== "" && !isNaN(qNum);
+
       if (c === "EXACT") {
         if (qIsNum && cIsNum) return Math.abs(cur - qNum) <= 0.05;
         return String(cur).toLowerCase().indexOf(qStr.toLowerCase()) >= 0;
       }
+      if (c === "NOT_EQUAL") return qIsNum && cIsNum ? Math.abs(cur - qNum) > 0.05 : String(cur) !== qStr;
+      if (c === "GREATER") return qIsNum && cIsNum && cur > qNum + 0.001;
+      if (c === "LESS") return qIsNum && cIsNum && cur < qNum - 0.001;
       if (c === "CHANGED") return cIsNum && pIsNum ? Math.abs(cur - prev) > 0.001 : String(cur) !== String(prev);
       if (c === "UNCHANGED") return cIsNum && pIsNum ? Math.abs(cur - prev) <= 0.001 : String(cur) === String(prev);
       if (c === "INCREASED") return cIsNum && pIsNum && cur > prev + 0.001;
       if (c === "DECREASED") return cIsNum && pIsNum && cur < prev - 0.001;
+      if (c === "INC_BY") return qIsNum && cIsNum && pIsNum && Math.abs((cur - prev) - qNum) <= 0.05;
+      if (c === "DEC_BY") return qIsNum && cIsNum && pIsNum && Math.abs((prev - cur) - qNum) <= 0.05;
       return false;
     }
 
     function formatList(list) {
       const items = [];
-      for (let i = 0; i < Math.min(list.length, 80); i++) {
+      for (let i = 0; i < Math.min(list.length, 100); i++) {
         const it = list[i];
         const live = readLiveValue(it.id);
+        const fz = frozenMap[it.id];
         items.push({
           id: it.id,
           label: it.label,
           type: it.type,
           value: String(live !== null ? live : it.lastVal),
-          frozen: !!frozenMap[it.id]
+          frozen: !!fz,
+          freezeMode: fz ? (fz.freezeMode || 0) : 0,
+          rangeMin: fz ? (fz.rangeMin || 0) : 0,
+          rangeMax: fz ? (fz.rangeMax || 999999) : 999999
         });
       }
       return JSON.stringify({
@@ -1454,12 +1483,41 @@
       });
     }
 
-    // Continuous 120ms Freeze Engine (GameGuardian lock behavior)
+    // Time Jump clock hook (authentic GameGuardian Time Jump!)
+    let timeOffsetMs = 0;
+    const origDateNow = Date.now.bind(Date);
+    Date.now = function () { return origDateNow() + timeOffsetMs; };
+    if (window.performance && typeof window.performance.now === "function") {
+      const origPerfNow = window.performance.now.bind(window.performance);
+      window.performance.now = function () { return origPerfNow() + timeOffsetMs; };
+    }
+
+    // Continuous Freeze Engine supporting ALL 4 GameGuardian Freeze Modes (Normal, May Inc, May Dec, In Range)
     setInterval(function () {
       const keys = Object.keys(frozenMap);
       for (let i = 0; i < keys.length; i++) {
         const f = frozenMap[keys[i]];
-        if (f) writeLiveValue(f.id, f.value);
+        if (!f) continue;
+        const mode = f.freezeMode || 0;
+        if (mode === 0) {
+          writeLiveValue(f.id, f.value);
+        } else {
+          const cur = Number(readLiveValue(f.id));
+          const target = Number(f.value);
+          if (isNaN(cur)) continue;
+          if (mode === 1) { // FREEZE_MAY_INCREASE
+            if (cur < target) writeLiveValue(f.id, target);
+            else f.value = cur;
+          } else if (mode === 2) { // FREEZE_MAY_DECREASE
+            if (cur > target) writeLiveValue(f.id, target);
+            else f.value = cur;
+          } else if (mode === 3) { // FREEZE_IN_RANGE
+            const lo = Math.min(f.rangeMin || 0, f.rangeMax || 999999);
+            const hi = Math.max(f.rangeMin || 0, f.rangeMax || 999999);
+            if (cur < lo) writeLiveValue(f.id, lo);
+            else if (cur > hi) writeLiveValue(f.id, hi);
+          }
+        }
       }
     }, 120);
 
@@ -1497,20 +1555,31 @@
         if (frozenMap[id]) frozenMap[id].value = val;
         return ok ? "OK" : "FAIL";
       },
-      editAll: function (val) {
+      editAll: function (val, step) {
+        const base = Number(val);
+        const inc = Number(step) || 0;
         let count = 0;
-        for (let i = 0; i < Math.min(scanResults.length, 60); i++) {
-          if (writeLiveValue(scanResults[i].id, val)) {
-            scanResults[i].lastVal = Number(val) || val;
+        for (let i = 0; i < Math.min(scanResults.length, 80); i++) {
+          const v = (!isNaN(base) && inc !== 0) ? (base + inc * i) : val;
+          if (writeLiveValue(scanResults[i].id, v)) {
+            scanResults[i].lastVal = Number(v) || v;
             count++;
           }
         }
         return String(count);
       },
-      setFreeze: function (id, label, type, val, enabled) {
+      setFreeze: function (id, label, type, val, enabled, freezeMode, rangeMin, rangeMax) {
         if (enabled) {
-          frozenMap[id] = { id: id, label: label || id, type: type || "DWORD", value: val };
-          writeLiveValue(id, val);
+          frozenMap[id] = {
+            id: id,
+            label: label || id,
+            type: type || "DWORD",
+            value: val,
+            freezeMode: Number(freezeMode) || 0,
+            rangeMin: Number(rangeMin) || 0,
+            rangeMax: Number(rangeMax) || 999999
+          };
+          if ((Number(freezeMode) || 0) === 0) writeLiveValue(id, val);
         } else {
           delete frozenMap[id];
         }
@@ -1521,9 +1590,38 @@
         const items = [];
         for (let i = 0; i < keys.length; i++) {
           const f = frozenMap[keys[i]];
-          items.push({ id: f.id, label: f.label, type: f.type, value: String(f.value), frozen: true });
+          const live = readLiveValue(f.id);
+          items.push({
+            id: f.id,
+            label: f.label,
+            type: f.type,
+            value: String(live !== null ? live : f.value),
+            frozen: true,
+            freezeMode: f.freezeMode || 0,
+            rangeMin: f.rangeMin || 0,
+            rangeMax: f.rangeMax || 999999
+          });
         }
         return JSON.stringify(items);
+      },
+      timeJump: function (seconds) {
+        const sec = Number(seconds) || 0;
+        timeOffsetMs += Math.round(sec * 1000);
+        try {
+          if (window.$gameSystem && typeof $gameSystem._framesOnSave === "number") {
+            $gameSystem._framesOnSave += Math.round(sec * 60);
+          }
+        } catch (_) {}
+        return String(Math.round(timeOffsetMs / 1000));
+      },
+      setPaused: function (paused) {
+        try {
+          if (window.SceneManager && typeof SceneManager.stop === "function") {
+            if (paused) SceneManager.stop();
+            else if (typeof SceneManager.resume === "function") SceneManager.resume();
+          }
+        } catch (_) {}
+        return paused ? "PAUSED" : "RUNNING";
       }
     };
   })();

@@ -58,6 +58,8 @@ import com.rpgforge.app.engine.shared.FrameGenStats
 import com.rpgforge.app.ui.ingame.CustomizableGamepadOverlay
 import com.rpgforge.app.ui.ingame.ExitGameConfirmDialog
 import com.rpgforge.app.ui.ingame.FloatingGamepadButton
+import com.rpgforge.app.ui.ingame.FloatingGgButton
+import com.rpgforge.app.ui.ingame.GameGuardianOverlayDialog
 import com.rpgforge.app.ui.ingame.GameStartingOverlay
 import com.rpgforge.app.ui.ingame.GamepadLayoutConfig
 import com.rpgforge.app.ui.ingame.InGameMenuPopup
@@ -68,7 +70,9 @@ import com.rpgforge.app.ui.theme.M3Primary
 import com.rpgforge.app.ui.theme.RpgForgeTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.rememberCoroutineScope
 import java.io.File
 
 /**
@@ -89,6 +93,9 @@ class WebRuntimeActivity : ComponentActivity() {
     private var bootError by mutableStateOf<String?>(null)
     private var bootStatus by mutableStateOf("Preparing game runtime...")
     private var menuOpen by mutableStateOf(false)
+    private var ggOpen by mutableStateOf(false)
+    private var ggSpeed by mutableStateOf(1.0f)
+    private var ggIconOpacity by mutableStateOf(0.88f)
     private var showTouchControls by mutableStateOf(true)
     private var showVisualKeyboard by mutableStateOf(false)
     private var editGamepadMode by mutableStateOf(false)
@@ -163,6 +170,7 @@ class WebRuntimeActivity : ComponentActivity() {
                             editGamepadMode = false
                         }
                         showVisualKeyboard -> showVisualKeyboard = false
+                        ggOpen -> ggOpen = false
                         menuOpen -> menuOpen = false
                         else -> showExitConfirm = true
                     }
@@ -388,12 +396,45 @@ class WebRuntimeActivity : ComponentActivity() {
                                 )
                             }
 
-                            // Transparent right-corner floating gamepad menu trigger
-                            if (!menuOpen && !editGamepadMode) {
+                            // Pure Hexagonal 3-Line Menu Button + Separate Draggable GameGuardian Floating Button
+                            val ggScope = rememberCoroutineScope()
+                            if (!menuOpen && !ggOpen && !editGamepadMode) {
                                 FloatingGamepadButton(onClick = {
                                     webView?.clearFocus()
                                     menuOpen = true
                                 })
+                                FloatingGgButton(
+                                    currentSpeed = ggSpeed,
+                                    opacity = ggIconOpacity,
+                                    onOpenGgWindow = {
+                                        webView?.clearFocus()
+                                        ggOpen = true
+                                    },
+                                    onSpeedChange = { spd ->
+                                        ggSpeed = spd
+                                        ggScope.launch { controller.setGameSpeed(spd) }
+                                    }
+                                )
+                            }
+
+                            // Dedicated GameGuardian 4-Tab Floating Window
+                            if (ggOpen) {
+                                GameGuardianOverlayDialog(
+                                    gameTitle = gameTitle,
+                                    engineLabel = "$engineLabel · WebRuntime",
+                                    controller = controller,
+                                    currentSpeed = ggSpeed,
+                                    ggOpacity = ggIconOpacity,
+                                    onSpeedChange = { spd ->
+                                        ggSpeed = spd
+                                        ggScope.launch { controller.setGameSpeed(spd) }
+                                    },
+                                    onOpacityChange = { ggIconOpacity = it },
+                                    onDismiss = {
+                                        ggOpen = false
+                                        enableImmersiveMode()
+                                    }
+                                )
                             }
 
                             // Menu-to-Menu Material 3 Pure AMOLED Popup

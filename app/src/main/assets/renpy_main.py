@@ -307,6 +307,15 @@ def predefined_searchpath(commondir):
     if os.environ.get("RPGFORGE_DEV_CONSOLE", "1") == "1":
         try:
             renpy.config.console = True
+            def _rf_enforce_console(*_a, **_kw):
+                try:
+                    renpy.config.console = True
+                except Exception:
+                    pass
+            if hasattr(renpy.config, "start_callbacks") and isinstance(renpy.config.start_callbacks, list):
+                renpy.config.start_callbacks.append(_rf_enforce_console)
+            if hasattr(renpy.config, "after_load_callbacks") and isinstance(renpy.config.after_load_callbacks, list):
+                renpy.config.after_load_callbacks.append(_rf_enforce_console)
         except Exception:
             pass
 
@@ -647,23 +656,87 @@ def _bridge_run_action(action_name):
         if action_name == "console":
             renpy.config.console = True
             renpy.config.developer = True
-            opened = False
+            # Ensure console keymap binding is active even on mobile builds
             try:
-                if hasattr(renpy, "show_screen"):
-                    renpy.show_screen("_console")
-                    opened = True
+                km = getattr(renpy.config, "keymap", None)
+                if isinstance(km, dict):
+                    cur_binds = list(km.get("console", []))
+                    if "shift_K_o" not in cur_binds:
+                        cur_binds.append("shift_K_o")
+                        km["console"] = cur_binds
             except Exception:
                 pass
+
+            opened = False
+            # 1. Official Ren'Py console entry object lives in renpy.store._console
+            try:
+                console_obj = getattr(renpy.store, "_console", None)
+                if console_obj is not None and hasattr(console_obj, "enter"):
+                    # Trigger via renpy.run / invoke_in_main_thread so Ren'Py opens the interactive modal context cleanly
+                    try:
+                        renpy.run(renpy.store.Function(console_obj.enter))
+                        opened = True
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+            # 2. Always also inject authentic Shift+O SDL2 key event so Ren'Py's native event loop opens _console reliably
+            try:
+                import pygame_sdl2 as _pg  # @UnresolvedImport
+                _pg.event.post(_pg.event.Event(_pg.KEYDOWN, key=_pg.K_LSHIFT, mod=_pg.KMOD_LSHIFT, unicode="", scancode=225))
+                _pg.event.post(_pg.event.Event(_pg.KEYDOWN, key=_pg.K_o, mod=_pg.KMOD_LSHIFT, unicode="O", scancode=18))
+                _pg.event.post(_pg.event.Event(_pg.KEYUP, key=_pg.K_o, mod=_pg.KMOD_LSHIFT, unicode="", scancode=18))
+                _pg.event.post(_pg.event.Event(_pg.KEYUP, key=_pg.K_LSHIFT, mod=0, unicode="", scancode=225))
+                opened = True
+            except Exception:
+                pass
+
+            # 3. Last-resort fallback: call_in_new_context("_console") if neither worked
             if not opened:
                 try:
-                    c = getattr(getattr(renpy, "console", None), "console", None)
-                    if c is not None and hasattr(c, "enter"):
-                        c.enter()
-                        opened = True
+                    renpy.call_in_new_context("_console")
+                    opened = True
                 except Exception:
                     pass
+
             _trigger_renpy_redraw(renpy)
-            return _msg("Ren'Py Console opened" if opened else "Dev Console enabled (Shift+O)")
+            return _msg("Ren'Py Console opened" if opened else "Dev Console enabled (use RPGForge Live Console)")
+
+        if action_name.startswith("speed:"):
+            try:
+                mult = float(action_name.split(":", 1)[1])
+                mult = max(0.1, min(20.0, mult))
+                if prefs is not None:
+                    base_cps = getattr(prefs, "_rf_base_cps", None)
+                    if base_cps is None:
+                        base_cps = getattr(prefs, "text_cps", 40) or 40
+                        try:
+                            prefs._rf_base_cps = base_cps
+                        except Exception:
+                            pass
+                    prefs.text_cps = 0 if mult >= 4.0 else max(5, int(base_cps * mult))
+                if mult >= 3.0:
+                    renpy.config.skipping = "fast"
+                elif mult <= 1.05 and getattr(renpy.config, "skipping", None) == "fast":
+                    renpy.config.skipping = None
+                _trigger_renpy_redraw(renpy)
+                return _msg("Ren'Py Speed: %.1fx" % mult)
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)}
+
+        if action_name.startswith("time_jump:"):
+            try:
+                delta_sec = float(action_name.split(":", 1)[1])
+                import time as _t
+                if not hasattr(_t, "_rf_orig_time"):
+                    _t._rf_orig_time = _t.time
+                    _t._rf_offset = 0.0
+                    _t.time = lambda: _t._rf_orig_time() + _t._rf_offset
+                _t._rf_offset = getattr(_t, "_rf_offset", 0.0) + delta_sec
+                return _msg("Time jumped +%ds" % int(delta_sec))
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)}
 
         if action_name == "toggle_developer":
             cur = bool(getattr(renpy.config, "developer", False))
