@@ -49,7 +49,9 @@ class ModuleVersionSpecTest {
     @Test
     fun downloadUrlsAndChecksumsAreValidForV1() {
         EngineModuleId.entries.forEach { mod ->
-            assertTrue(mod.primaryDownloadUrl.startsWith("https://github.com/zhufyer/RPGForge/releases/download/v1.0.0/"))
+            assertTrue(
+                mod.primaryDownloadUrl.startsWith("https://github.com/zhufyer/RPGForge/releases/download/v1.")
+            )
             assertEquals(64, mod.expectedSha256.length)
             if (mod.deliveryType == ModuleDeliveryType.ARCHIVE_TAR_GZ) {
                 assertTrue(mod.primaryDownloadUrl.endsWith(".tar.gz"))

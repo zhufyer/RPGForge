@@ -138,3 +138,107 @@ fun BoxScope.FloatingGamepadButton(
         }
     }
 }
+
+/**
+ * Compact monochrome hexagonal Hide-HUD trigger button positioned cleanly below the GG button.
+ * One tap hides every floating overlay & touch control for an unobstructed game view.
+ */
+@Composable
+fun BoxScope.FloatingHideHudButton(
+    onHideHud: () -> Unit
+) {
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 122.dp, end = 16.dp)
+            .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+            .size(38.dp)
+            .clip(ForgeHexagonShape)
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    offsetX = (offsetX + dragAmount.x).coerceIn(-1600f, 40f)
+                    offsetY = (offsetY + dragAmount.y).coerceIn(-100f, 1200f)
+                }
+            }
+            .clickable(onClick = onHideHud),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            val outerR = minOf(w, h) * 0.46f
+            val hex = Path().apply {
+                for (i in 0..5) {
+                    val a = Math.toRadians((60 * i - 90).toDouble())
+                    val x = cx + outerR * cos(a).toFloat()
+                    val y = cy + outerR * sin(a).toFloat()
+                    if (i == 0) moveTo(x, y) else lineTo(x, y)
+                }
+                close()
+            }
+            drawPath(
+                hex,
+                Brush.linearGradient(listOf(Color(0xD814141D), Color(0xE0060609)), Offset.Zero, Offset(w, h))
+            )
+            drawPath(
+                hex,
+                Color(0x99A6A6B4),
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+            // Crisp geometric eye-off emblem
+            val ew = w * 0.24f
+            val eh = h * 0.14f
+            val stroke = 1.6.dp.toPx()
+            val eyePath = Path().apply {
+                moveTo(cx - ew, cy)
+                quadraticTo(cx, cy - eh * 1.45f, cx + ew, cy)
+                quadraticTo(cx, cy + eh * 1.45f, cx - ew, cy)
+            }
+            drawPath(eyePath, Color(0xE8FFFFFF), style = Stroke(width = stroke))
+            drawCircle(Color(0xE8FFFFFF), radius = w * 0.055f, center = Offset(cx, cy))
+            // Diagonal slash indicating hide
+            drawLine(
+                color = Color.White,
+                start = Offset(cx - ew * 0.85f, cy + eh * 1.15f),
+                end = Offset(cx + ew * 0.85f, cy - eh * 1.15f),
+                strokeWidth = 1.8.dp.toPx(),
+                cap = StrokeCap.Butt
+            )
+        }
+    }
+}
+
+/**
+ * Ultra-minimal translucent edge handle shown ONLY while HUD is hidden.
+ * Stays completely out of the way of gameplay; one tap restores all HUD controls immediately.
+ */
+@Composable
+fun BoxScope.HiddenHudRestoreEdge(
+    onRestoreHud: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 28.dp)
+            .size(width = 24.dp, height = 56.dp)
+            .clickable(onClick = onRestoreHud),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val barW = 3.5.dp.toPx()
+            val barH = size.height * 0.68f
+            val topY = (size.height - barH) * 0.5f
+            drawRect(
+                color = Color(0x52FFFFFF),
+                topLeft = Offset(size.width - barW - 2.dp.toPx(), topY),
+                size = androidx.compose.ui.geometry.Size(barW, barH)
+            )
+        }
+    }
+}

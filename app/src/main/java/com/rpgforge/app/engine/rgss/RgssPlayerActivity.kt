@@ -38,8 +38,10 @@ import com.rpgforge.app.ui.ingame.CustomizableGamepadOverlay
 import com.rpgforge.app.ui.ingame.ExitGameConfirmDialog
 import com.rpgforge.app.ui.ingame.FloatingGamepadButton
 import com.rpgforge.app.ui.ingame.FloatingGgButton
+import com.rpgforge.app.ui.ingame.FloatingHideHudButton
 import com.rpgforge.app.ui.ingame.GameGuardianOverlayDialog
 import com.rpgforge.app.ui.ingame.GamepadLayoutConfig
+import com.rpgforge.app.ui.ingame.HiddenHudRestoreEdge
 import com.rpgforge.app.ui.ingame.InGameMenuPopup
 import com.rpgforge.app.ui.ingame.VisualKeyboardOverlay
 import com.rpgforge.app.ui.theme.RpgForgeTheme
@@ -54,6 +56,7 @@ class RgssPlayerActivity : ComponentActivity() {
 
     private var menuOpen by mutableStateOf(false)
     private var ggOpen by mutableStateOf(false)
+    private var hudHidden by mutableStateOf(false)
     private var ggSpeed by mutableStateOf(1.0f)
     private var ggOpacity by mutableStateOf(0.88f)
     private var showTouchControls by mutableStateOf(true)
@@ -181,7 +184,7 @@ class RgssPlayerActivity : ComponentActivity() {
                         )
                     }
 
-                    if ((showTouchControls || editGamepadMode) && !menuOpen) {
+                    if ((showTouchControls || editGamepadMode) && !menuOpen && (!hudHidden || editGamepadMode)) {
                         CustomizableGamepadOverlay(
                             config = activeGamepadConfig,
                             editMode = editGamepadMode,
@@ -211,16 +214,28 @@ class RgssPlayerActivity : ComponentActivity() {
 
                     val ggScope = rememberCoroutineScope()
                     if (!menuOpen && !ggOpen && !editGamepadMode) {
-                        FloatingGamepadButton(onClick = { menuOpen = true })
-                        FloatingGgButton(
-                            currentSpeed = ggSpeed,
-                            opacity = ggOpacity,
-                            onOpenGgWindow = { ggOpen = true },
-                            onSpeedChange = { spd ->
-                                ggSpeed = spd
-                                ggScope.launch { controller.setGameSpeed(spd) }
-                            }
-                        )
+                        if (hudHidden) {
+                            HiddenHudRestoreEdge(onRestoreHud = { hudHidden = false })
+                        } else {
+                            FloatingGamepadButton(onClick = { menuOpen = true })
+                            FloatingGgButton(
+                                currentSpeed = ggSpeed,
+                                opacity = ggOpacity,
+                                onOpenGgWindow = { ggOpen = true },
+                                onSpeedChange = { spd ->
+                                    ggSpeed = spd
+                                    ggScope.launch { controller.setGameSpeed(spd) }
+                                }
+                            )
+                            FloatingHideHudButton(onHideHud = {
+                                hudHidden = true
+                                android.widget.Toast.makeText(
+                                    this@RgssPlayerActivity,
+                                    "HUD hidden — tap right edge to restore",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            })
+                        }
                     }
 
                     if (ggOpen) {
@@ -265,7 +280,16 @@ class RgssPlayerActivity : ComponentActivity() {
                             onOpenRemapEditor = {
                                 showTouchControls = true
                                 showVisualKeyboard = false
+                                hudHidden = false
                                 editGamepadMode = true
+                            },
+                            onHideHud = {
+                                hudHidden = true
+                                android.widget.Toast.makeText(
+                                    this@RgssPlayerActivity,
+                                    "HUD hidden — tap right edge to restore",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
                             },
                             onDismiss = {
                                 menuOpen = false

@@ -85,32 +85,32 @@ enum class EngineModuleId(
     GODOT_4(
         id = "godot4",
         dirName = "godot4",
-        targetVersion = "godot4-v1.0.0",
+        targetVersion = "godot4-v1.3.0",
         displayName = "Godot 4 Engine Module",
-        engineDetail = "Godot 4.7.2 · Vulkan + OpenGL ES 3 · Cheats",
-        archiveFile = "RPGForge-Godot4-v1.0.0.apk",
-        approxSizeLabel = "50.6 MB",
+        engineDetail = "Godot 4.7.2 · Vulkan + GLES3 · GG + Keymap + Hide HUD",
+        archiveFile = "RPGForge-Godot4-v1.3.0.apk",
+        approxSizeLabel = "52 MB",
         sentinelFile = "",
-        expectedSha256 = "2626470fa5397dbb7363aa6192fe4100d2d5574abacb13de51d86147dd7f1130",
+        expectedSha256 = "c09be1bb6b3b845b50eb4a58dc77c2371f64dca167e09778879832f50f56d3a5",
         deliveryType = ModuleDeliveryType.NATIVE_APK,
-        releaseTag = "v1.0.0",
+        releaseTag = "v1.3.0",
         companionPackageName = GodotRuntimeBridge.GODOT4_PACKAGE,
-        minCompanionVersionCode = 102L
+        minCompanionVersionCode = 103L
     ),
     GODOT_3(
         id = "godot3",
         dirName = "godot3",
-        targetVersion = "godot3-v1.0.0",
+        targetVersion = "godot3-v1.3.0",
         displayName = "Godot 3 Engine Module",
-        engineDetail = "Godot 3.6.3 · GLES3 + GLES2 · Cheats",
-        archiveFile = "RPGForge-Godot3-v1.0.0.apk",
-        approxSizeLabel = "25.0 MB",
+        engineDetail = "Godot 3.6.3 · GLES3 + GLES2 · GG + Keymap + Hide HUD",
+        archiveFile = "RPGForge-Godot3-v1.3.0.apk",
+        approxSizeLabel = "26 MB",
         sentinelFile = "",
-        expectedSha256 = "48fe272232c7b986b71e049907d9ee49f448dcf5435f9c6b132d2acaa05a50d5",
+        expectedSha256 = "45ed087c61c362d28c906e37c481cd4b02bba305d953b6443e09528b6f62354e",
         deliveryType = ModuleDeliveryType.NATIVE_APK,
-        releaseTag = "v1.0.0",
+        releaseTag = "v1.3.0",
         companionPackageName = GodotRuntimeBridge.GODOT3_PACKAGE,
-        minCompanionVersionCode = 101L
+        minCompanionVersionCode = 102L
     );
 
     val primaryDownloadUrl: String

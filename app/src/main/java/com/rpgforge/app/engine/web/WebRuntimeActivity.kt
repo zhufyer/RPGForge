@@ -59,9 +59,11 @@ import com.rpgforge.app.ui.ingame.CustomizableGamepadOverlay
 import com.rpgforge.app.ui.ingame.ExitGameConfirmDialog
 import com.rpgforge.app.ui.ingame.FloatingGamepadButton
 import com.rpgforge.app.ui.ingame.FloatingGgButton
+import com.rpgforge.app.ui.ingame.FloatingHideHudButton
 import com.rpgforge.app.ui.ingame.GameGuardianOverlayDialog
 import com.rpgforge.app.ui.ingame.GameStartingOverlay
 import com.rpgforge.app.ui.ingame.GamepadLayoutConfig
+import com.rpgforge.app.ui.ingame.HiddenHudRestoreEdge
 import com.rpgforge.app.ui.ingame.InGameMenuPopup
 import com.rpgforge.app.ui.ingame.LiveFrameGenHud
 import com.rpgforge.app.ui.ingame.VisualKeyboardOverlay
@@ -94,6 +96,7 @@ class WebRuntimeActivity : ComponentActivity() {
     private var bootStatus by mutableStateOf("Preparing game runtime...")
     private var menuOpen by mutableStateOf(false)
     private var ggOpen by mutableStateOf(false)
+    private var hudHidden by mutableStateOf(false)
     private var ggSpeed by mutableStateOf(1.0f)
     private var ggIconOpacity by mutableStateOf(0.88f)
     private var showTouchControls by mutableStateOf(true)
@@ -343,7 +346,7 @@ class WebRuntimeActivity : ComponentActivity() {
                             )
 
                             // Customizable JoiPlay-style Touch Gamepad + Visual Grid Remap Editor (per-game!)
-                            if ((showTouchControls || editGamepadMode) && !menuOpen) {
+                            if ((showTouchControls || editGamepadMode) && !menuOpen && (!hudHidden || editGamepadMode)) {
                                 CustomizableGamepadOverlay(
                                     config = activeGamepadConfig,
                                     editMode = editGamepadMode,
@@ -387,7 +390,7 @@ class WebRuntimeActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (showFpsHud && !menuOpen && !editGamepadMode) {
+                            if (showFpsHud && !menuOpen && !editGamepadMode && !hudHidden) {
                                 LiveFrameGenHud(
                                     stats = liveFgStats,
                                     modifier = Modifier
@@ -396,25 +399,37 @@ class WebRuntimeActivity : ComponentActivity() {
                                 )
                             }
 
-                            // Pure Hexagonal 3-Line Menu Button + Separate Draggable GameGuardian Floating Button
+                            // Pure Hexagonal 3-Line Menu Button + Separate GG Button + Hide-HUD Button
                             val ggScope = rememberCoroutineScope()
                             if (!menuOpen && !ggOpen && !editGamepadMode) {
-                                FloatingGamepadButton(onClick = {
-                                    webView?.clearFocus()
-                                    menuOpen = true
-                                })
-                                FloatingGgButton(
-                                    currentSpeed = ggSpeed,
-                                    opacity = ggIconOpacity,
-                                    onOpenGgWindow = {
+                                if (hudHidden) {
+                                    HiddenHudRestoreEdge(onRestoreHud = { hudHidden = false })
+                                } else {
+                                    FloatingGamepadButton(onClick = {
                                         webView?.clearFocus()
-                                        ggOpen = true
-                                    },
-                                    onSpeedChange = { spd ->
-                                        ggSpeed = spd
-                                        ggScope.launch { controller.setGameSpeed(spd) }
-                                    }
-                                )
+                                        menuOpen = true
+                                    })
+                                    FloatingGgButton(
+                                        currentSpeed = ggSpeed,
+                                        opacity = ggIconOpacity,
+                                        onOpenGgWindow = {
+                                            webView?.clearFocus()
+                                            ggOpen = true
+                                        },
+                                        onSpeedChange = { spd ->
+                                            ggSpeed = spd
+                                            ggScope.launch { controller.setGameSpeed(spd) }
+                                        }
+                                    )
+                                    FloatingHideHudButton(onHideHud = {
+                                        hudHidden = true
+                                        android.widget.Toast.makeText(
+                                            this@WebRuntimeActivity,
+                                            "HUD hidden — tap right edge to restore",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    })
+                                }
                             }
 
                             // Dedicated GameGuardian 4-Tab Floating Window
@@ -478,7 +493,16 @@ class WebRuntimeActivity : ComponentActivity() {
                                     onOpenRemapEditor = {
                                         showTouchControls = true
                                         showVisualKeyboard = false
+                                        hudHidden = false
                                         editGamepadMode = true
+                                    },
+                                    onHideHud = {
+                                        hudHidden = true
+                                        android.widget.Toast.makeText(
+                                            this@WebRuntimeActivity,
+                                            "HUD hidden — tap right edge to restore",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
                                     },
                                     onDismiss = {
                                         menuOpen = false

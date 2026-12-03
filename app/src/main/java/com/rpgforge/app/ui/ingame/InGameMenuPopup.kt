@@ -141,6 +141,7 @@ fun InGameMenuPopup(
     compatOptions: com.rpgforge.app.engine.web.WebCompatOptions? = null,
     onUpdateCompatOptions: ((com.rpgforge.app.engine.web.WebCompatOptions) -> Unit)? = null,
     onOpenRemapEditor: () -> Unit = {},
+    onHideHud: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -251,6 +252,18 @@ fun InGameMenuPopup(
                             onDismiss()
                         }
                     )
+
+                    if (onHideHud != null) {
+                        RailItemRow(
+                            icon = Icons.Rounded.VisibilityOff,
+                            label = "Hide HUD",
+                            selected = false,
+                            onClick = {
+                                onHideHud()
+                                onDismiss()
+                            }
+                        )
+                    }
 
                     Spacer(Modifier.weight(1f))
                     HorizontalDivider(color = GlassBorder, thickness = 1.dp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))

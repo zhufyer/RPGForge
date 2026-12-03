@@ -196,6 +196,10 @@ class NativeGameGuardianOverlay(
         fabContainer = null
     }
 
+    fun setFloatingVisible(visible: Boolean) {
+        fabContainer?.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
     fun destroy() {
         closeWindow()
         detachFloatingButton()

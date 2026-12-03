@@ -51,7 +51,8 @@ data class NativeDrawerCallbacks(
     val onBuildDataTab: ((LinearLayout, () -> Unit) -> Unit)? = null,
     val frameGenMode: () -> FrameGenMode = { FrameGenMode.OFF },
     val frameGenStats: () -> FrameGenStats = { FrameGenStats() },
-    val onSelectFrameGenMode: ((FrameGenMode) -> Unit)? = null
+    val onSelectFrameGenMode: ((FrameGenMode) -> Unit)? = null,
+    val onHideHud: (() -> Unit)? = null
 )
 
 /**
@@ -264,6 +265,25 @@ object NativeGameOverlayHelper {
         headerTitles.addView(detailTitle)
         headerTitles.addView(detailSub)
         headerRow.addView(headerTitles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        callbacks.onHideHud?.let { hideCb ->
+            val hideBtn = TextView(activity).apply {
+                text = "HIDE HUD"
+                setTextColor(Color.WHITE)
+                textSize = 10f
+                typeface = loadGoogleFont(activity, bold = true, mono = true)
+                gravity = Gravity.CENTER
+                setPadding(dp(activity, 9), dp(activity, 6), dp(activity, 9), dp(activity, 6))
+                background = roundedBox(activity, "#14141C", "#4A4A56", 2f)
+                setOnClickListener {
+                    closeDrawer()
+                    hideCb()
+                }
+            }
+            headerRow.addView(hideBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 32)).apply {
+                marginEnd = dp(activity, 6)
+            })
+        }
 
         val closeBtn = FrameLayout(activity).apply {
             background = roundedBox(activity, "#14141C", "#2E2E3C", 8f)
@@ -809,6 +829,100 @@ object NativeGameOverlayHelper {
             alpha = 0.90f
             elevation = dpF(activity, 8f)
             layoutParams = FrameLayout.LayoutParams(sz, sz)
+        }
+    }
+
+    /**
+     * Compact monochrome hexagonal Hide-HUD button (geometric eye-off emblem).
+     */
+    fun createHideHudButtonView(activity: Activity): View {
+        val sz = dp(activity, 38)
+        return HexHideHudButtonView(activity).apply {
+            alpha = 0.86f
+            elevation = dpF(activity, 6f)
+            layoutParams = FrameLayout.LayoutParams(sz, sz)
+        }
+    }
+
+    /**
+     * Ultra-minimal translucent edge tab shown ONLY while HUD is hidden; one tap restores all HUD controls.
+     */
+    fun createHiddenHudRestoreEdge(activity: Activity, onRestore: () -> Unit): View {
+        val w = dp(activity, 24)
+        val h = dp(activity, 56)
+        return FrameLayout(activity).apply {
+            layoutParams = FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(activity, 28)
+            }
+            addView(
+                View(activity).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        setColor(Color.parseColor("#54FFFFFF"))
+                    }
+                },
+                FrameLayout.LayoutParams(dp(activity, 4), dp(activity, 38), Gravity.CENTER_VERTICAL or Gravity.END).apply {
+                    marginEnd = dp(activity, 2)
+                }
+            )
+            setOnClickListener { onRestore() }
+        }
+    }
+
+    private class HexHideHudButtonView(activity: Activity) : View(activity) {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.parseColor("#99A6A6B4")
+        }
+        private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.parseColor("#ECFFFFFF")
+            strokeCap = Paint.Cap.BUTT
+        }
+        private val pupilPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.parseColor("#ECFFFFFF")
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val s = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 38f, resources.displayMetrics).toInt()
+            setMeasuredDimension(s, s)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w * 0.5f
+            val cy = h * 0.5f
+            val d = resources.displayMetrics.density
+            val r = minOf(w, h) * 0.46f
+            val hex = Path().apply {
+                for (i in 0..5) {
+                    val a = Math.toRadians((60 * i - 90).toDouble())
+                    val x = cx + r * kotlin.math.cos(a).toFloat()
+                    val y = cy + r * kotlin.math.sin(a).toFloat()
+                    if (i == 0) moveTo(x, y) else lineTo(x, y)
+                }
+                close()
+            }
+            fillPaint.shader = LinearGradient(0f, 0f, w, h, Color.parseColor("#DC14141D"), Color.parseColor("#E6060609"), Shader.TileMode.CLAMP)
+            canvas.drawPath(hex, fillPaint)
+            borderPaint.strokeWidth = 1.2f * d
+            canvas.drawPath(hex, borderPaint)
+
+            val ew = w * 0.24f
+            val eh = h * 0.14f
+            eyePaint.strokeWidth = 1.5f * d
+            val eyePath = Path().apply {
+                moveTo(cx - ew, cy)
+                quadTo(cx, cy - eh * 1.45f, cx + ew, cy)
+                quadTo(cx, cy + eh * 1.45f, cx - ew, cy)
+            }
+            canvas.drawPath(eyePath, eyePaint)
+            canvas.drawCircle(cx, cy, w * 0.055f, pupilPaint)
+            eyePaint.strokeWidth = 1.8f * d
+            canvas.drawLine(cx - ew * 0.85f, cy + eh * 1.15f, cx + ew * 0.85f, cy - eh * 1.15f, eyePaint)
         }
     }
 

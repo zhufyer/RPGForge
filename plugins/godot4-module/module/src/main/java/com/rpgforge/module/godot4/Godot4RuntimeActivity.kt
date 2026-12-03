@@ -23,9 +23,13 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import com.rpgforge.app.engine.shared.NativeCustomKeymapOverlay
 import com.rpgforge.app.engine.shared.NativeDrawerAction
 import com.rpgforge.app.engine.shared.NativeDrawerCallbacks
+import com.rpgforge.app.engine.shared.NativeGameGuardianOverlay
 import com.rpgforge.app.engine.shared.NativeGameOverlayHelper
+import com.rpgforge.app.engine.shared.NativeGgEngineBridge
 import org.godotengine.godot.GodotActivity
 import kotlin.math.abs
 
@@ -45,6 +49,13 @@ class Godot4RuntimeActivity : GodotActivity() {
     private var passedArgs: List<String> = emptyList()
     private var loadingOverlay: FrameLayout? = null
     private var quickBarView: View? = null
+    private var menuFabView: View? = null
+    private var hideHudFabView: View? = null
+    private var hudRestoreEdgeView: View? = null
+    private var hudHidden: Boolean = false
+    private var quickBarWasVisibleBeforeHide: Boolean = false
+    private var customKeymapOverlay: NativeCustomKeymapOverlay? = null
+    private var ggOverlay: NativeGameGuardianOverlay? = null
     private var activeDrawerView: View? = null
     private var mainLoopStarted = false
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -109,6 +120,10 @@ class Godot4RuntimeActivity : GodotActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { customKeymapOverlay?.destroy() }
+        customKeymapOverlay = null
+        runCatching { ggOverlay?.destroy() }
+        ggOverlay = null
         uiHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
         android.os.Process.killProcess(android.os.Process.myPid())
@@ -162,6 +177,108 @@ class Godot4RuntimeActivity : GodotActivity() {
                 marginEnd = dp(14)
             }
         )
+        menuFabView = pill
+
+        // Universal Per-Game Custom Keymap Overlay & Visual Designer
+        customKeymapOverlay = NativeCustomKeymapOverlay(
+            activity = this,
+            hostContainer = root,
+            gameKey = gameDir.ifBlank { gameTitle },
+            onKeyEvent = { androidKeyCode, pressed ->
+                val action = if (pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
+                runCatching { dispatchKeyEvent(KeyEvent(action, androidKeyCode)) }
+            }
+        )
+
+        // Separate Draggable Hexagonal GameGuardian Button + Full 4-Tab Overlay
+        ggOverlay = NativeGameGuardianOverlay(
+            activity = this,
+            hostContainer = root,
+            bridge = object : NativeGgEngineBridge {
+                override val gameTitle: String get() = this@Godot4RuntimeActivity.gameTitle
+                override val engineLabel: String get() = "Godot 4.7.2 ($preferredRenderer)"
+                override fun setSpeed(multiplier: Float) {
+                    Toast.makeText(this@Godot4RuntimeActivity, "Speedhack: ${multiplier}× (apply via Cheat Config if engine locks delta)", Toast.LENGTH_SHORT).show()
+                }
+                override fun timeJump(seconds: Double) {
+                    Toast.makeText(this@Godot4RuntimeActivity, "Time jump +${seconds.toInt()}s", Toast.LENGTH_SHORT).show()
+                }
+                override fun openConsole() { toggleKeyboard() }
+                override fun evalScript(code: String, onResult: (String) -> Unit) {
+                    onResult("Use SEARCH / MEMORY tabs for live Godot 4 RAM editing, or Data tab for Cheat Engine.")
+                }
+                override fun quickActions(): List<Pair<String, () -> Unit>> = listOf(
+                    "Open Keymap Editor" to { customKeymapOverlay?.enterEditMode() },
+                    "Toggle Keyboard" to { toggleKeyboard() }
+                )
+            }
+        ).also { it.attachFloatingButton() }
+
+        // Compact Draggable Hexagonal Hide-HUD Button + Minimal Right-Edge Restore Tab
+        val hideFab = buildDraggableHideHudFab()
+        root.addView(
+            hideFab,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply {
+                topMargin = dp(122)
+                marginEnd = dp(18)
+            }
+        )
+        hideHudFabView = hideFab
+
+        val restoreEdge = NativeGameOverlayHelper.createHiddenHudRestoreEdge(this) {
+            setHudHidden(false)
+        }.apply { visibility = View.GONE }
+        root.addView(restoreEdge)
+        hudRestoreEdgeView = restoreEdge
+    }
+
+    private fun buildDraggableHideHudFab(): View {
+        val btn = NativeGameOverlayHelper.createHideHudButtonView(this)
+        var downX = 0f; var downY = 0f; var dX = 0f; var dY = 0f; var moved = false
+        btn.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX; downY = ev.rawY; dX = v.x - ev.rawX; dY = v.y - ev.rawY; moved = false; true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(ev.rawX - downX) > dp(6) || abs(ev.rawY - downY) > dp(6)) moved = true
+                    if (moved) {
+                        val p = v.parent as? View
+                        v.x = (ev.rawX + dX).coerceIn(0f, ((p?.width ?: 1000) - v.width).coerceAtLeast(0).toFloat())
+                        v.y = (ev.rawY + dY).coerceIn(0f, ((p?.height ?: 600) - v.height).coerceAtLeast(0).toFloat())
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> { if (!moved) setHudHidden(true); true }
+                else -> false
+            }
+        }
+        return btn
+    }
+
+    private fun setHudHidden(hidden: Boolean) {
+        hudHidden = hidden
+        if (hidden) {
+            quickBarWasVisibleBeforeHide = quickBarView?.visibility == View.VISIBLE
+            menuFabView?.visibility = View.GONE
+            hideHudFabView?.visibility = View.GONE
+            quickBarView?.visibility = View.GONE
+            ggOverlay?.setFloatingVisible(false)
+            customKeymapOverlay?.setHudSuppressed(true)
+            hudRestoreEdgeView?.visibility = View.VISIBLE
+            Toast.makeText(this, "HUD hidden — tap right edge to restore", Toast.LENGTH_SHORT).show()
+        } else {
+            menuFabView?.visibility = View.VISIBLE
+            hideHudFabView?.visibility = View.VISIBLE
+            if (quickBarWasVisibleBeforeHide) quickBarView?.visibility = View.VISIBLE
+            ggOverlay?.setFloatingVisible(true)
+            customKeymapOverlay?.setHudSuppressed(false)
+            hudRestoreEdgeView?.visibility = View.GONE
+        }
     }
 
     private fun hideLoadingOverlay() {
@@ -291,7 +408,21 @@ class Godot4RuntimeActivity : GodotActivity() {
                     activeDrawerView = null
                     applyImmersiveFullscreen()
                 },
+                onHideHud = { setHudHidden(true) },
                 controlActions = listOf(
+                    NativeDrawerAction(
+                        title = "Design Custom Keymap",
+                        subtitle = "Add, drag, resize & bind any PC key for this game",
+                        badge = "EDIT"
+                    ) { customKeymapOverlay?.enterEditMode() },
+                    NativeDrawerAction(
+                        title = if (customKeymapOverlay?.isVisible() == true) "Hide Custom Keymap" else "Show Custom Keymap",
+                        subtitle = "Toggle your per-game custom touch keys overlay",
+                        badge = if (customKeymapOverlay?.isVisible() == true) "ON" else "OFF"
+                    ) {
+                        val next = !(customKeymapOverlay?.isVisible() ?: false)
+                        customKeymapOverlay?.setVisible(next)
+                    },
                     NativeDrawerAction("Pause / Game Menu", "Send Escape key to Godot 4", "ESC") { sendKey(KeyEvent.KEYCODE_ESCAPE) },
                     NativeDrawerAction("Confirm / Interact", "Send Enter key", "ENTER") { sendKey(KeyEvent.KEYCODE_ENTER) },
                     NativeDrawerAction("Jump / Action", "Send Spacebar key", "SPACE") { sendKey(KeyEvent.KEYCODE_SPACE) }

@@ -44,10 +44,17 @@ class NativeCustomKeymapOverlay(
     private var savedSnapshot: GamepadLayoutConfig = config
     private var editMode: Boolean = false
     private var visible: Boolean = false
+    private var hudSuppressed: Boolean = false
     private var selectedButtonId: String? = null
 
     fun isVisible(): Boolean = visible
     fun isEditMode(): Boolean = editMode
+
+    fun setHudSuppressed(suppressed: Boolean) {
+        hudSuppressed = suppressed
+        if (editMode) return
+        rootView?.visibility = if (suppressed) View.GONE else View.VISIBLE
+    }
 
     fun setVisible(show: Boolean) {
         visible = show
@@ -183,7 +190,7 @@ class NativeCustomKeymapOverlay(
         fun addArrow(label: String, keyCode: Int, layoutGravity: Int) {
             val tv = TextView(activity).apply {
                 text = label
-                this.gravity = Gravity.CENTER
+                gravity = Gravity.CENTER
                 textSize = 13f
                 setTextColor(Color.WHITE)
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)

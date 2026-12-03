@@ -76,6 +76,10 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     private var loadingOverlay: FrameLayout? = null
     private var quickBarView: View? = null
     private var menuFabView: View? = null
+    private var hideHudFabView: View? = null
+    private var hudRestoreEdgeView: View? = null
+    private var hudHidden: Boolean = false
+    private var quickBarWasVisibleBeforeHide: Boolean = false
     private var activeDrawerView: View? = null
     private var nativeFrameGen: NativeFrameGenController? = null
     private var customKeymapOverlay: NativeCustomKeymapOverlay? = null
@@ -656,6 +660,81 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                 )
             }
         ).also { it.attachFloatingButton() }
+
+        // 6. Draggable Compact Hexagonal Hide-HUD Button + Minimal Edge Restore Tab
+        val hideFab = buildDraggableHideHudFab()
+        root.addView(
+            hideFab,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply {
+                topMargin = dp(122)
+                marginEnd = dp(18)
+            }
+        )
+        hideHudFabView = hideFab
+
+        val restoreEdge = NativeGameOverlayHelper.createHiddenHudRestoreEdge(this) {
+            setHudHidden(false)
+        }.apply { visibility = View.GONE }
+        root.addView(restoreEdge)
+        hudRestoreEdgeView = restoreEdge
+    }
+
+    private fun buildDraggableHideHudFab(): View {
+        val btn = NativeGameOverlayHelper.createHideHudButtonView(this)
+        var downX = 0f
+        var downY = 0f
+        var dX = 0f
+        var dY = 0f
+        var moved = false
+        btn.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX; downY = ev.rawY
+                    dX = v.x - ev.rawX; dY = v.y - ev.rawY
+                    moved = false; true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(ev.rawX - downX) > dp(6) || abs(ev.rawY - downY) > dp(6)) moved = true
+                    if (moved) {
+                        val p = v.parent as? View
+                        v.x = (ev.rawX + dX).coerceIn(0f, ((p?.width ?: 1000) - v.width).coerceAtLeast(0).toFloat())
+                        v.y = (ev.rawY + dY).coerceIn(0f, ((p?.height ?: 600) - v.height).coerceAtLeast(0).toFloat())
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) setHudHidden(true)
+                    true
+                }
+                else -> false
+            }
+        }
+        return btn
+    }
+
+    private fun setHudHidden(hidden: Boolean) {
+        hudHidden = hidden
+        if (hidden) {
+            quickBarWasVisibleBeforeHide = quickBarView?.visibility == View.VISIBLE
+            menuFabView?.visibility = View.GONE
+            hideHudFabView?.visibility = View.GONE
+            quickBarView?.visibility = View.GONE
+            ggOverlay?.setFloatingVisible(false)
+            customKeymapOverlay?.setHudSuppressed(true)
+            hudRestoreEdgeView?.visibility = View.VISIBLE
+            Toast.makeText(this, "HUD hidden — tap right edge to restore", Toast.LENGTH_SHORT).show()
+        } else {
+            menuFabView?.visibility = View.VISIBLE
+            hideHudFabView?.visibility = View.VISIBLE
+            if (quickBarWasVisibleBeforeHide) quickBarView?.visibility = View.VISIBLE
+            ggOverlay?.setFloatingVisible(true)
+            customKeymapOverlay?.setHudSuppressed(false)
+            hudRestoreEdgeView?.visibility = View.GONE
+        }
     }
 
     private fun hideLoadingOverlay() {
@@ -835,11 +914,6 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         }
     }
 
-    /**
-     * Opens Ren'Py's native interactive developer console reliably:
-     * 1. Enables config.console & config.developer and runs renpy.store._console.enter() + Shift+O SDL2 key event via bridge.
-     * 2. Also sends physical SDL2 Shift+O fallback and raises soft keyboard so typing works immediately on touchscreens.
-     */
     private fun openRenpyConsoleReliably() {
         val port = resolveBridgePort()
         if (port > 0) {
@@ -981,6 +1055,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
                     activeDrawerView = null
                     applyImmersiveFullscreen()
                 },
+                onHideHud = { setHudHidden(true) },
                 controlActions = listOf(
                     NativeDrawerAction(
                         title = "Design Custom Keymap",
