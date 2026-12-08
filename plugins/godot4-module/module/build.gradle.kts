@@ -11,6 +11,16 @@ val signingStoreFile = signingProps.getProperty("storeFile")
     ?.let { rootProject.file(it) }
     ?.takeIf { it.exists() }
 
+// Fail loudly instead of shipping an unsigned release APK (that is what happened in
+// v1.3.1: the key was missing, the signingConfig was skipped and the APKs were not
+// installable at all).
+val signingRequired = (project.findProperty("requireSigning") as String?)?.toBoolean() ?: false
+if (signingStoreFile == null) {
+    val msg = "RPGForge signing key not found: signing/keystore.properties -> " +
+        signingProps.getProperty("storeFile")
+    if (signingRequired) throw GradleException(msg) else logger.warn("WARNING: $msg — release APKs will be UNSIGNED")
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")

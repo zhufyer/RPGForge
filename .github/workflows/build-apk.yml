@@ -144,6 +144,13 @@ jobs:
           path: godot46
 
       # release = 4.5.2, the last official AAR without the disable_path_overrides lock
+      - name: Verify signing key (must be committed in signing/)
+        run: |
+          set -euo pipefail
+          test -f signing/debug.keystore || { echo "::error::signing/debug.keystore missing — APKs would be unsigned"; exit 1; }
+          test -f signing/keystore.properties || { echo "::error::signing/keystore.properties missing"; exit 1; }
+          sha256sum signing/debug.keystore
+
       - name: Fetch Godot engine AARs
         run: |
           set -euo pipefail
@@ -179,7 +186,7 @@ jobs:
           find app/src/main/jniLibs plugins/*/module/src/main/jniLibs -name '*.so' | sort
 
       - name: Build main app
-        run: gradle :app:assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION" --stacktrace
+        run: gradle :app:assembleRelease -PrequireSigning=true -PversionCode="$VERSION_CODE" -PversionName="$VERSION" --stacktrace
 
       - name: Build Godot 4 module
         run: |
@@ -188,16 +195,37 @@ jobs:
             ENGINE="${GODOT46_VERSION%-stable}"; ENGINE="${ENGINE%.*}"
             MAXMINOR=$(echo "$ENGINE" | cut -d. -f2)
             echo "Godot 4 module built against custom $ENGINE template (packs up to 4.$MAXMINOR)"
-            gradle -p plugins/godot4-module :module:assembleRelease \
+            gradle -p plugins/godot4-module :module:assembleRelease -PrequireSigning=true \
               -PversionCode=104 -PversionName="$VERSION" \
               -PgodotEngineLabel="$ENGINE" -PgodotMaxMinor="$MAXMINOR" --stacktrace
           else
-            gradle -p plugins/godot4-module :module:assembleRelease \
+            gradle -p plugins/godot4-module :module:assembleRelease -PrequireSigning=true \
               -PversionCode=104 -PversionName="$VERSION" --stacktrace
           fi
 
       - name: Build Godot 3 module
-        run: gradle -p plugins/godot3-module :module:assembleRelease -PversionCode=103 -PversionName="$VERSION" --stacktrace
+        run: gradle -p plugins/godot3-module :module:assembleRelease -PrequireSigning=true -PversionCode=103 -PversionName="$VERSION" --stacktrace
+
+      - name: Verify APK signatures (v1 + v2/v3)
+        run: |
+          set -euo pipefail
+          for apk in app/build/outputs/apk/release/*.apk \
+                     plugins/godot4-module/module/build/outputs/apk/release/*.apk \
+                     plugins/godot3-module/module/build/outputs/apk/release/*.apk; do
+            python3 - "$apk" <<'PY'
+          import sys, zipfile
+          apk = sys.argv[1]
+          data = open(apk, 'rb').read()
+          v2 = b'APK Sig Block 42' in data
+          z = zipfile.ZipFile(apk)
+          v1 = any(n.startswith('META-INF/') and n.upper().endswith(('.RSA', '.DSA', '.EC', '.SF'))
+                   for n in z.namelist())
+          print(f"{apk}: v1={v1} v2/v3={v2}")
+          if not v2:
+              print("::error::APK is not signed with v2/v3 — it will not install on Android 11+")
+              sys.exit(1)
+          PY
+          done
 
       - name: Collect APKs
         run: |
