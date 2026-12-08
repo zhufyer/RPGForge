@@ -34,7 +34,8 @@ import org.godotengine.godot.GodotActivity
 import kotlin.math.abs
 
 /**
- * Isolated `:godot_runtime` Activity running Godot 4.5.2-stable with `--use_apk_expansion`,
+ * Isolated `:godot_runtime` Activity running Godot 4 (4.5.2 by default, or a custom
+ * 4.6+/4.7 template compiled with disable_path_overrides=no) with `--use_apk_expansion`,
  * RPGForge's blurred-cover launch overlay, and glassmorphic floating right-side in-game panel.
  */
 class Godot4RuntimeActivity : GodotActivity() {
@@ -196,7 +197,7 @@ class Godot4RuntimeActivity : GodotActivity() {
             hostContainer = root,
             bridge = object : NativeGgEngineBridge {
                 override val gameTitle: String get() = this@Godot4RuntimeActivity.gameTitle
-                override val engineLabel: String get() = "Godot 4.5.2 ($preferredRenderer)"
+                override val engineLabel: String get() = "Godot ${BundleCompat.ENGINE_LABEL} ($preferredRenderer)"
                 override fun setSpeed(multiplier: Float) {
                     Toast.makeText(this@Godot4RuntimeActivity, "Speedhack: ${multiplier}× (apply via Cheat Config if engine locks delta)", Toast.LENGTH_SHORT).show()
                 }
