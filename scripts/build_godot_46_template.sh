@@ -52,6 +52,7 @@ log "Compiling libgodot.android (template_release, path overrides ENABLED)"
 for arch in arm32 arm64; do
   scons platform=android target=template_release arch=$arch \
     disable_path_overrides=no \
+    swappy=no \
     production=yes \
     -j"$(nproc)"
 done

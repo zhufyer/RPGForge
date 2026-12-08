@@ -77,8 +77,9 @@ jobs:
           tar -xf godot.tar.xz
           cd "godot-${GODOT46_VERSION%-stable}-stable"
           for arch in arm32 arm64; do
+            # 4.7 requires the Swappy dependency unless explicitly disabled
             scons platform=android target=template_release arch=$arch \
-              disable_path_overrides=no production=yes -j"$(nproc)"
+              disable_path_overrides=no swappy=no production=yes -j"$(nproc)"
           done
           cd platform/android/java
           ./gradlew --no-daemon generateGodotTemplates
