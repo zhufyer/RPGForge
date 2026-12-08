@@ -77,7 +77,8 @@ bad = 0
 for n in z.namelist():
     if n.endswith('libgodot_android.so'):
         d = z.read(n)
-        lock = d.count(b'disable_path_overrides')
+        lock = (d.count(b'without support for path overrides')
+                + d.count(b'attempting to load from outside of the executable'))
         print(f"  {n}: {len(d):,} bytes, disable_path_overrides={lock}")
         bad += lock
 print("\nRESULT:", "❌ still locked" if bad else "✅ external --main-pack is allowed")
