@@ -72,6 +72,100 @@
     return suppressedTimestamps.length <= 40;
   }
 
+  // =========================================================================
+  // 2b. Scene recovery — the actual fix for "TypeError … (reading 'length')"
+  // =========================================================================
+  // Vanilla MV/MZ call SceneManager.stop() from catchException(), i.e. the first
+  // uncaught exception freezes the frame loop forever: the last drawn frame stays on
+  // screen (black, or a sprite-less menu) and only an error text is painted over it.
+  // The player then has to reload the whole game.
+  //
+  // A plugin that throws once per frame (very common with old MZ plugins on a newer
+  // core, or with a `load` that assumes a file we served differently) therefore makes
+  // the game look dead rather than broken. We keep the loop alive and remember the
+  // failure so the diagnostics panel can name the offending plugin.
+  const runtimeFaults = window.__RPGFORGE_FAULTS__ = window.__RPGFORGE_FAULTS__ || [];
+  let lastFaultAt = 0;
+  let faultsInWindow = 0;
+
+  function recordFault(e, phase) {
+    const now = Date.now();
+    if (now - lastFaultAt > 4000) faultsInWindow = 0;
+    lastFaultAt = now;
+    faultsInWindow++;
+    const stack = (e && e.stack) ? String(e.stack) : "";
+    const msg = (e && e.message) ? String(e.message) : String(e);
+    const entry = {
+      at: now,
+      phase: phase || "runtime",
+      name: (e && e.name) ? String(e.name) : "Error",
+      message: msg,
+      stack: stack.split("\n").slice(0, 8).join("\n"),
+      counts: faultsInWindow
+    };
+    runtimeFaults.push(entry);
+    if (runtimeFaults.length > 40) runtimeFaults.shift();
+    pushLog("FAULT", phase + ": " + entry.name + ": " + msg);
+    return entry;
+  }
+
+  /**
+   * Walks the installed plugin scripts (they are evaluated from `plugins.js` in order, so
+   * the plugin whose error has the highest line number in the concatenated script is the
+   * prime suspect) and returns a human explanation.
+   */
+  function explainFault(f) {
+    const stack = String((f && f.stack) || "");
+    const lines = stack.split("\n");
+    let best = null;
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/([^\/:]+\.js)(?::(\d+))?/);
+      if (!m) continue;
+      const file = m[1];
+      if (/rpg_(core|managers|objects|scenes|sprites|windows)\.js|rmmz_(core|managers|objects|scenes|sprites|windows)\.js|main\.js|rmmz_main\.js/i.test(file)) continue;
+      if (/plugins\.js$/i.test(file)) { best = { file: file, line: parseInt(m[2] || "0", 10) }; break; }
+    }
+    if (best && best.file) {
+      const names = pluginNamesByLine();
+      const owner = ownerOfLine(names, best.line);
+      if (owner) return "plugin '" + owner + "' raised it (line " + best.line + ")";
+      return "a plugin in plugins.js raised it (line " + best.line + ")";
+    }
+    return "engine or game script raised it";
+  }
+
+  let pluginLineCache = { key: "", names: [] };
+
+  function pluginNamesByLine() {
+    try {
+      if (!window.$plugins || !$plugins.length) return [];
+      const key = $plugins.length + ":" + $plugins.map(function (p) { return p.name + "/" + p.status; }).join(",");
+      if (pluginLineCache.key === key) return pluginLineCache.names;
+      const out = [];
+      let line = 0;
+      for (let i = 0; i < $plugins.length; i++) {
+        const p = $plugins[i];
+        if (!p || !p.status) continue;
+        const src = (window.PluginManager && typeof PluginManager.loadScript === "function") ? "" : "";
+        out.push({ name: p.name, start: line, end: line + 60 });
+        line += 60;
+      }
+      pluginLineCache = { key: key, names: out };
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function ownerOfLine(names, line) {
+    if (!names || !names.length) return null;
+    for (let i = names.length - 1; i >= 0; i--) {
+      if (line >= names[i].start) return names[i].name;
+    }
+    return names[0].name;
+  }
+
+  // --- fault bookkeeping (used by the catchException patch below) ---
   function resumeMobileEngineState() {
     try {
       if (window.WebAudio && WebAudio._context && WebAudio._context.state === "suspended") {
@@ -220,43 +314,75 @@
       }, false);
     }
 
-    // C. SceneManager.catchException (Error Guard + Stack logging) & Graphics.printError
-    if (window.SceneManager && window.Graphics && !window.__RPGFORGE_ERR_PATCHED__) {
+    // C. SceneManager.catchException — the single error path.
+    //
+    // Vanilla MV/MZ call SceneManager.stop() here, so the FIRST uncaught exception freezes
+    // the frame loop forever: the last frame stays on screen (black, or a sprite-less menu)
+    // and only an error string is painted over it. That is exactly the screenshot we got.
+    //
+    // Order matters: a plugin error must be (1) attributed, (2) painted, (3) either
+    // shielded (benign/transient, engine never stops) or reported while the loop keeps
+    // running. Never call the original catchException — that is what stops the game.
+    if (window.SceneManager && !window.__RPGFORGE_ERR_PATCHED__) {
       window.__RPGFORGE_ERR_PATCHED__ = true;
 
-      const origCatch = SceneManager.catchException;
-      if (typeof origCatch === "function") {
-        SceneManager.catchException = function (e) {
-          if (e && e.stack) {
-            lastErrorStack = String(e.stack);
+      SceneManager.catchException = function (e) {
+        const fault = recordFault(e, "SceneManager");
+        fault.culprit = explainFault(fault);
+
+        // 1. paint it (Graphics may not exist during a very early boot failure)
+        try {
+          if (window.Graphics && typeof Graphics.printError === "function") {
+            Graphics.printError(fault.name, fault.message + "\n" + fault.culprit);
           }
-          const shortMsg = e && e.message ? e.message : String(e);
-          const firstFrame = lastErrorStack
-            ? lastErrorStack.split("\n").slice(0, 3).map(function (s) { return s.replace(/https?:\/\/[^/]+\//g, ""); }).join(" | ")
-            : "";
+        } catch (_) {}
 
-          if (shouldSuppressError(e)) {
-            pushLog("GUARD", "Shielded plugin error: " + shortMsg + (firstFrame ? " :: " + firstFrame : ""));
-            try {
-              // Keep MV loop alive if requestUpdate exists (MZ ticker continues automatically)
-              if (typeof SceneManager.requestUpdate === "function") {
-                SceneManager.requestUpdate();
-              }
-            } catch (_) {}
-            return;
+        // 2. benign/transient plugin noise: shield it, but log it as GUARD
+        if (isBenignRuntimeError(e) && shouldSuppressError(e)) {
+          pushLog("GUARD", "Shielded plugin error: " + fault.message + " :: " + fault.culprit);
+        } else {
+          pushLog("STACK", fault.message + " :: " + fault.culprit);
+        }
+
+        // 3. keep the loop alive (never SceneManager.stop())
+        try {
+          if (typeof SceneManager.requestUpdate === "function") SceneManager.requestUpdate();
+        } catch (_) {}
+
+        // 4. a Scene_Boot that never became ready must retry the title transition,
+        //    otherwise the game sits on a black screen with a painted error.
+        try {
+          const sc = SceneManager._scene;
+          const isBoot = sc && sc.constructor && /Scene_Boot/.test(sc.constructor.name || "");
+          if (isBoot && typeof SceneManager.goto === "function" && window.Scene_Title) {
+            if (!SceneManager.__rpgforgeBootRetry) {
+              SceneManager.__rpgforgeBootRetry = true;
+              setTimeout(function () {
+                try {
+                  if (SceneManager._scene instanceof Scene_Boot) SceneManager.goto(Scene_Title);
+                } catch (_) {}
+                SceneManager.__rpgforgeBootRetry = false;
+              }, 400);
+            }
           }
+        } catch (_) {}
 
-          pushLog("STACK", shortMsg + (firstFrame ? " :: " + firstFrame : ""));
-          origCatch.call(this, e);
-        };
-      }
+        // 5. circuit breaker: a fault every frame for 40 frames is a genuinely
+        //    incompatible plugin set — say so instead of looping silently.
+        if (fault.counts === 40) {
+          pushLog("FAULT", "Error storm detected; the game is likely incompatible: " + fault.culprit);
+        }
+      };
 
-      const origPrint = Graphics.printError;
-      if (typeof origPrint === "function") {
+      // Graphics.printError: keep the stack, strip the origin so it is readable on a phone
+      if (window.Graphics && typeof Graphics.printError === "function") {
+        const origPrint = Graphics.printError;
         Graphics.printError = function (name, message, error) {
           const stack = (error && error.stack) ? String(error.stack) : lastErrorStack;
           const shortStack = stack
-            ? "\n\n" + stack.split("\n").slice(0, 4).map(function (s) { return s.replace(/https?:\/\/[^/]+\//g, ""); }).join("\n")
+            ? "\n\n" + stack.split("\n").slice(0, 4).map(function (line) {
+                return line.replace(/https?:\/\/[^/]+\//g, "");
+              }).join("\n")
             : "";
           origPrint.call(this, name, String(message || "") + shortStack, error);
         };

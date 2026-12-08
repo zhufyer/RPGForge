@@ -14,7 +14,9 @@ data class WebCompatOptions(
     val nwjsShim: Boolean = true,
     val errorGuard: Boolean = true,
     val missingAssetGuard: Boolean = true,
-    val forceCanvas: Boolean = false
+    val forceCanvas: Boolean = false,
+    /** Strict mode: never substitute, never shield — surface the real error. */
+    val strict: Boolean = false
 )
 
 /**
@@ -100,7 +102,14 @@ class VirtualWebRequestHandler(
             return assetScriptResponse("runtime/rpgforge_live_bridge.js")
         }
 
-        // 2. Resolve file via CaseInsensitiveVfs
+        // 2. Resolve file via CaseInsensitiveVfs.
+        //
+        // IMPORTANT: the engine already maps plain names to encrypted ones itself —
+        // MV `Decrypter.extToEncryptExt("x.png") -> "x.rpgmvp"`, MZ `Bitmap._startDecrypting`
+        // requests `this._url + "_"` i.e. "x.png_" — and then decrypts in JS. Adding our own
+        // .png -> .rpgmvp remap would feed the engine *encrypted* bytes for a request that it
+        // intends to load as a plain image, which is worse (undecryptable garbage, no error).
+        // Only the explicit encrypted names are served pre-decrypted, see 3b.
         val file = vfs.resolve(targetPath)
         if (file == null) {
             // Auto-resolve custom HTML entry (game.html/package.json main) or synthesize MV/MZ index.html
@@ -171,6 +180,32 @@ class VirtualWebRequestHandler(
             return WebResourceResponse("text/html", "utf-8", 200, "OK", headers, ByteArrayInputStream(bytes))
         }
 
+        // 3b. RPG Maker encrypted assets.
+        //
+        // Two different requests exist for the same file and they must be served differently:
+        //
+        //   GET /img/pictures/100.rpgmvp   (MV Decrypter.decryptImg / MZ Bitmap+'_')
+        //        -> the engine expects the file BYTES, signature included, and decrypts in JS.
+        //           Strip the header here and it throws "Header is wrong" / "Decryption error".
+        //        -> served untouched, unless the engine cannot decrypt at all (see below).
+        //
+        //   GET /img/pictures/100.png
+        //        -> only happens when the engine will NOT decrypt (System.json says
+        //           hasEncryptedImages:false, a de-obfuscated build, a plugin replacing Bitmap).
+        //           MZ's Utils.effectCheck() even spends a round trip proving such files are
+        //           "not encrypted". For this request the only way to show an image is to
+        //           decrypt ourselves and strip the signature, so we do exactly that.
+        //
+        // The signature check makes both paths safe to attempt.
+        if (!RpgMakerCrypto.isEncryptedName(file.name)) {
+            // a plain name that the engine will treat as plain: decrypt only if the bytes on
+            // disk are secretly encrypted (the hasEncryptedImages:false / stripped-Decrypter case)
+            val raw = runCatching { file.inputStream() }.getOrNull()
+            if (raw != null) {
+                decryptedAssetResponse(file, raw)?.let { return it }
+            }
+        }
+
         val mime = guessMimeType(file.name)
         val encoding = if (isTextMime(mime)) "utf-8" else null
 
@@ -178,6 +213,26 @@ class VirtualWebRequestHandler(
         val rangeHeader = request.requestHeaders["Range"] ?: request.requestHeaders["range"]
         if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
             return serveRange(file, mime, rangeHeader)
+        }
+
+        // 5. data/System.json: repair fields MZ assumes exist (advanced.*, encryption flags),
+        //    otherwise a converter/deploy tool's output aborts Scene_Boot with a bare TypeError.
+        if (file.name.equals("System.json", ignoreCase = true) && mime == "application/json") {
+            val patched = buildPatchedSystemJson(file)
+            if (patched != null) {
+                val bytes = patched.toByteArray(Charsets.UTF_8)
+                return WebResourceResponse(
+                    "application/json",
+                    "utf-8",
+                    200,
+                    "OK",
+                    baseHeaders + mapOf(
+                        "Content-Length" to bytes.size.toString(),
+                        "X-RPGForge-SystemJson" to "normalized"
+                    ),
+                    ByteArrayInputStream(bytes)
+                )
+            }
         }
 
         val len = file.length()
@@ -313,7 +368,7 @@ $tags
             ""
         )
         val configScript =
-            """<script>window.__RPGFORGE_CONFIG__={nwjsShim:${compat.nwjsShim},errorGuard:${compat.errorGuard},missingAssetGuard:${compat.missingAssetGuard},forceCanvas:${compat.forceCanvas},origin:"$virtualHost"};</script>"""
+            """<script>window.__RPGFORGE_CONFIG__={nwjsShim:${compat.nwjsShim},errorGuard:${compat.errorGuard},missingAssetGuard:${compat.missingAssetGuard},forceCanvas:${compat.forceCanvas},strict:${compat.strict},origin:"$virtualHost"};</script>"""
 
         val injectedHead = buildString {
             append("""<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">""")
@@ -341,6 +396,69 @@ $tags
 
     private fun isTextMime(mime: String): Boolean =
         mime.startsWith("text/") || mime == "application/javascript" || mime == "application/json"
+
+    private var cachedKey: ByteArray? = null
+    private var keyResolved = false
+
+    private fun encryptionKey(): ByteArray? {
+        if (!keyResolved) {
+            cachedKey = runCatching { RpgMakerCrypto.readKey(vfs.rootDir) }.getOrNull()
+            keyResolved = true
+            if (RpgMakerCrypto.isEncryptedProject(vfs.rootDir)) {
+                onMissingAsset(
+                    if (cachedKey != null) "[CRYPTO] encrypted assets detected — decrypting in the HTTP layer"
+                    else "[CRYPTO] encrypted assets detected but System.json has no encryptionKey"
+                )
+            }
+        }
+        return cachedKey
+    }
+
+    /**
+     * Peeks the first 16 bytes: returns a decrypted response for a *plain-name* request whose
+     * bytes carry the RPGMV signature, or null to let the normal path serve the raw file.
+     */
+    private fun decryptedAssetResponse(file: File, probe: java.io.InputStream): WebResourceResponse? {
+        return runCatching {
+            probe.use { input ->
+                val head = ByteArray(RpgMakerCrypto.HEADER_LENGTH)
+                var read = 0
+                while (read < head.size) {
+                    val n = input.read(head, read, head.size - read)
+                    if (n <= 0) break
+                    read += n
+                }
+                if (read < head.size || !RpgMakerCrypto.hasSignature(head)) return null
+                val key = encryptionKey() ?: run {
+                    onMissingAsset("[CRYPTO] ${file.name} is encrypted but System.json has no key")
+                    return null
+                }
+                val stream = file.inputStream().use { RpgMakerCrypto.decryptLossless(it, key) }
+                    ?: return null
+                val mime = guessMimeType(file.name)
+                onMissingAsset("[CRYPTO] ${file.name}: decrypted in the HTTP layer (engine had no key)")
+                WebResourceResponse(
+                    mime,
+                    null,
+                    200,
+                    "OK",
+                    baseHeaders + mapOf("Accept-Ranges" to "none", "X-RPGForge-Decrypted" to "1"),
+                    stream
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun buildPatchedSystemJson(file: File): String? = runCatching {
+        val encrypted = RpgMakerCrypto.isEncryptedProject(vfs.rootDir)
+        val isMz = vfs.resolve("js/rmmz_core.js") != null
+        RpgMakerCrypto.normalizeSystemJson(
+            file.readText(Charsets.UTF_8),
+            isMz = isMz,
+            encrypted = encrypted,
+            key = encryptionKey()
+        ).takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     private fun guessMimeType(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
         "html", "htm" -> "text/html"

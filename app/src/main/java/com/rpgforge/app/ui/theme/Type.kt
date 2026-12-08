@@ -21,6 +21,28 @@ val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold)
 )
 
+/**
+ * System fallback chain.
+ *
+ * Plus Jakarta Sans only covers Latin (its cmap stops around U+2B10), so Japanese,
+ * Chinese, Korean or Persian text rendered with it shows as tofu (□□□) or clipped
+ * glyphs — that is why the RPG Maker game title "Lost_Lagoon" and any CJK save name
+ * looked broken in the drawer. Compose walks the fallback list per glyph, so Latin
+ * still uses Jakarta while CJK/AR/FA resolve from the device fonts.
+ */
+val SystemFallbackFamily = FontFamily(
+    androidx.compose.ui.text.font.FontFamily.SansSerif
+)
+
+/** UI family with a CJK/emoji-safe fallback. Use for anything user/game supplied. */
+val UiTextFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+    FontFamily.SansSerif
+)
+
 val JetBrainsMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
     Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
