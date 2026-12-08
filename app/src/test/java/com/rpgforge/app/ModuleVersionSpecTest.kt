@@ -21,14 +21,14 @@ class ModuleVersionSpecTest {
         assertEquals("rpgmaker-v1.0.0", EngineModuleId.RPGMAKER.targetVersion)
         assertEquals("renpy8-v1.0.0", EngineModuleId.RENPY_8.targetVersion)
         assertEquals("renpy7-v1.0.0", EngineModuleId.RENPY_7.targetVersion)
-        assertEquals("godot4-v1.3.1", EngineModuleId.GODOT_4.targetVersion)
-        assertEquals("godot3-v1.3.1", EngineModuleId.GODOT_3.targetVersion)
+        assertEquals("godot4-v1.5.0", EngineModuleId.GODOT_4.targetVersion)
+        assertEquals("godot3-v1.5.0", EngineModuleId.GODOT_3.targetVersion)
 
         assertEquals("rpgmaker-v1.0.0.tar.gz", EngineModuleId.RPGMAKER.archiveFile)
         assertEquals("renpy8-v1.0.0.tar.gz", EngineModuleId.RENPY_8.archiveFile)
         assertEquals("renpy7-v1.0.0.tar.gz", EngineModuleId.RENPY_7.archiveFile)
-        assertEquals("RPGForge-Godot4-v1.3.1.apk", EngineModuleId.GODOT_4.archiveFile)
-        assertEquals("RPGForge-Godot3-v1.3.1.apk", EngineModuleId.GODOT_3.archiveFile)
+        assertEquals("RPGForge-Godot4-v1.5.0.apk", EngineModuleId.GODOT_4.archiveFile)
+        assertEquals("RPGForge-Godot3-v1.5.0.apk", EngineModuleId.GODOT_3.archiveFile)
     }
 
     @Test

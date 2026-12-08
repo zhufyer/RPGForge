@@ -149,11 +149,15 @@ class WebRuntimeActivity : ComponentActivity() {
 
         val compatPrefs = getSharedPreferences("rpgforge_compat_prefs", Context.MODE_PRIVATE)
         val compatPrefix = "g_${rawRootPath.lowercase().hashCode().toUInt().toString(16)}_"
+        val strict = compatPrefs.getBoolean(compatPrefix + "strict", false)
         compatOptions = WebCompatOptions(
             nwjsShim = compatPrefs.getBoolean(compatPrefix + "nwjs", defaultNwjsShim),
-            errorGuard = compatPrefs.getBoolean(compatPrefix + "err_guard", defaultErrorGuard),
-            missingAssetGuard = compatPrefs.getBoolean(compatPrefix + "asset_guard", defaultAssetGuard),
-            forceCanvas = compatPrefs.getBoolean(compatPrefix + "force_canvas", defaultForceCanvas)
+            // Strict mode overrides the guards: no transparent PNG / silent WAV substitution
+            // and no exception shielding, so a broken game shows its real error.
+            errorGuard = if (strict) false else compatPrefs.getBoolean(compatPrefix + "err_guard", defaultErrorGuard),
+            missingAssetGuard = if (strict) false else compatPrefs.getBoolean(compatPrefix + "asset_guard", defaultAssetGuard),
+            forceCanvas = compatPrefs.getBoolean(compatPrefix + "force_canvas", defaultForceCanvas),
+            strict = strict
         )
 
         // Load THIS game's own independent saved keymap!
@@ -517,6 +521,7 @@ class WebRuntimeActivity : ComponentActivity() {
                                             .putBoolean(compatPrefix + "err_guard", updated.errorGuard)
                                             .putBoolean(compatPrefix + "asset_guard", updated.missingAssetGuard)
                                             .putBoolean(compatPrefix + "force_canvas", updated.forceCanvas)
+                                            .putBoolean(compatPrefix + "strict", updated.strict)
                                             .apply()
                                         recreate()
                                     },

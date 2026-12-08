@@ -375,6 +375,25 @@ fun InGameMenuPopup(
                                     )
                                 }
 
+                                // Strict mode: honest failure instead of a substituted
+                                // transparent PNG / silent WAV / shielded plugin exception.
+                                compatOptions?.let { compat ->
+                                    GlassCardGroup {
+                                        GlassSwitchRow(
+                                            title = "Strict mode",
+                                            subtitle = if (compat.strict) {
+                                                "On — missing assets fail loudly, errors are shown"
+                                            } else {
+                                                "Off — transparent/silent substitutes hide real errors"
+                                            },
+                                            checked = compat.strict,
+                                            onCheckedChange = { on ->
+                                                onUpdateCompatOptions?.invoke(compat.copy(strict = on))
+                                            }
+                                        )
+                                    }
+                                }
+
                                 GlassCardGroup {
                                     GlassSwitchRow(
                                         title = "Visual Keyboard",
