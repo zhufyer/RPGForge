@@ -410,8 +410,10 @@ object NativeMemoryScanner {
 
     private fun decode(buf: ByteArray, off: Int, type: Int): Double = when (type) {
         TYPE_BYTE -> buf[off].toDouble()
-        TYPE_WORD -> (((buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8))
-            .let { if (it > 0x7FFF) it - 0x10000 else it }).toDouble()
+        TYPE_WORD -> {
+            val raw = (buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8)
+            (if (raw > 0x7FFF) raw - 0x10000 else raw).toDouble()
+        }
         TYPE_FLOAT -> java.lang.Float.intBitsToFloat(
             (buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8) or
                 ((buf[off + 2].toInt() and 0xFF) shl 16) or ((buf[off + 3].toInt() and 0xFF) shl 24)
