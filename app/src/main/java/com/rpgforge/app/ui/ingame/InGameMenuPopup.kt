@@ -300,14 +300,17 @@ fun InGameMenuPopup(
                                 text = activeTab.label,
                                 color = GlassTextPrimary,
                                 fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = com.rpgforge.app.ui.theme.UiTextFamily
                             )
                             Text(
                                 text = "$gameTitle  ·  $engineLabel",
                                 color = GlassTextMuted,
                                 fontSize = 11.sp,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                // game titles/save names can be CJK or Persian
+                                fontFamily = com.rpgforge.app.ui.theme.UiTextFamily
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -111,6 +111,12 @@ class WebRuntimeActivity : ComponentActivity() {
     private var showFpsHud by mutableStateOf(false)
     private var liveFgStats by mutableStateOf(FrameGenStats())
 
+    // Live device telemetry for the Game-Turbo panel header. Sampled once a second by
+    // PerformanceMonitor; FPS comes from the engine itself, never from a guess.
+    private var telemetry by mutableStateOf(PerformanceMonitor.Snapshot())
+    private var perfMonitor: PerformanceMonitor? = null
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
     private var savedGamepadConfig by mutableStateOf(GamepadLayoutConfig.defaultConfig())
     private var compatSaveDir: File? = null
     private var activeGamepadConfig by mutableStateOf(GamepadLayoutConfig.defaultConfig())
