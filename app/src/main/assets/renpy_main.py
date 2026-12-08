@@ -246,6 +246,35 @@ def path_to_common(renpy_base):
     return None
 
 
+def _rpgforge_shared_save_dir(gamedir, ext_root):
+    """
+    RPGForge/<Saves>/<Game Name>/  — the one place every engine stores saves.
+
+    Launcher passes RPGFORGE_SAVE_DIR; when it is missing we derive the same path from
+    the canonical layout so modules and the launcher always agree.
+    """
+    explicit = os.environ.get("RPGFORGE_SAVE_DIR", "").strip()
+    if explicit and _test_writable(explicit):
+        return explicit
+
+    base = os.environ.get("RPGFORGE_ROOT", "").strip()
+    if not base:
+        pub = os.environ.get("ANDROID_PUBLIC", "") or os.environ.get("ANDROID_PRIVATE", "")
+        if pub:
+            base = os.path.join(pub, "RPGForge")
+    if not base:
+        return None
+
+    name = os.environ.get("RPGFORGE_GAME_TITLE", "").strip()
+    if not name:
+        name = os.path.basename(ext_root.rstrip("/")) or "Game"
+    safe = "".join(c if c not in '\\/:*?"<>|\n\r\t' else "_" for c in name).strip() or "Game"
+    candidate = os.path.join(base, "Saves", safe)
+    if _test_writable(candidate):
+        return candidate
+    return None
+
+
 def path_to_saves(gamedir, save_directory=None):
     import renpy  # @UnresolvedImport
 
@@ -253,6 +282,11 @@ def path_to_saves(gamedir, save_directory=None):
     isolated = os.environ.get("RPGFORGE_ISOLATED_SAVES", "1") == "1"
 
     if ext_root and isolated:
+        shared = _rpgforge_shared_save_dir(gamedir, ext_root)
+        if shared:
+            _boot_log("RPGForge shared saves -> " + shared)
+            return shared
+
         game_saves = os.path.join(gamedir, "saves")
         if _test_writable(game_saves):
             _boot_log("Isolated saves -> " + game_saves)

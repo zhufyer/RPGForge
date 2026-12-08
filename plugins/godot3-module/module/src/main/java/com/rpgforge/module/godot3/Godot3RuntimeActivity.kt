@@ -28,6 +28,7 @@ import com.rpgforge.app.engine.shared.NativeCustomKeymapOverlay
 import com.rpgforge.app.engine.shared.NativeDrawerAction
 import com.rpgforge.app.engine.shared.NativeDrawerCallbacks
 import com.rpgforge.app.engine.shared.NativeGameGuardianOverlay
+import com.rpgforge.app.engine.shared.GodotSaveSync
 import com.rpgforge.app.engine.shared.NativeGameOverlayHelper
 import com.rpgforge.app.engine.shared.NativeGgEngineBridge
 import org.godotengine.godot.FullScreenGodotApp
@@ -73,6 +74,8 @@ class Godot3RuntimeActivity : FullScreenGodotApp() {
         }
 
         super.onCreate(savedInstanceState)
+
+            runCatching { GodotSaveSync.seed(this, gameTitle, gameDir) }
         applyImmersiveFullscreen()
         installOverlays()
 
@@ -111,7 +114,14 @@ class Godot3RuntimeActivity : FullScreenGodotApp() {
         )
     }
 
+    override fun onPause() {
+        // Flush saves to RPGForge/Saves/<Game> as soon as the game is backgrounded.
+        runCatching { GodotSaveSync.collect(this, gameTitle, gameDir) }
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        runCatching { GodotSaveSync.collect(this, gameTitle, gameDir) }
         runCatching { customKeymapOverlay?.destroy() }
         customKeymapOverlay = null
         runCatching { ggOverlay?.destroy() }
@@ -370,7 +380,7 @@ class Godot3RuntimeActivity : FullScreenGodotApp() {
         uiHandler.postDelayed({ dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }, 60L)
     }
 
-    private fun openGlassDrawer() {
+    private fun openGlassDrawer(openCheatTab: Boolean = false) {
         val root = findContentFrame() ?: return
         activeDrawerView?.let {
             root.removeView(it)
@@ -432,7 +442,8 @@ class Godot3RuntimeActivity : FullScreenGodotApp() {
                         closeDrawer = closeDrawer
                     )
                 }
-            )
+            ),
+            initialTab = if (openCheatTab) "Data" else "Controls"
         )
     }
 

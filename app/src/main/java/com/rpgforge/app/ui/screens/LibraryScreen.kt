@@ -170,6 +170,11 @@ fun LibraryScreen(
     onDeleteGame: (GameEntry, Boolean) -> Unit,
     onCreateShortcut: (GameEntry) -> Unit,
     onOpenGameFolder: (GameEntry) -> Unit,
+    onOpenSavesFolder: (GameEntry) -> Unit = {},
+    onExtractPatchData: (GameEntry) -> Unit = {},
+    onApplyPatch: (GameEntry) -> Unit = {},
+    onClearPatch: (GameEntry) -> Unit = {},
+    patchStatusLine: (GameEntry) -> String = { "" },
     onPickCustomIcon: ((String) -> Unit) -> Unit,
     onPickFolderScanAll: () -> Unit,
     onPickFolderDirectManual: () -> Unit,
@@ -187,6 +192,7 @@ fun LibraryScreen(
     var showImportSheet by remember { mutableStateOf(false) }
 
     var actionMenuGame by remember { mutableStateOf<GameEntry?>(null) }
+    var patchGameTarget by remember { mutableStateOf<GameEntry?>(null) }
     var editGameTarget by remember { mutableStateOf<GameEntry?>(null) }
     var pluginsGameTarget by remember { mutableStateOf<GameEntry?>(null) }
     var deleteGameTarget by remember { mutableStateOf<GameEntry?>(null) }
@@ -643,12 +649,76 @@ fun LibraryScreen(
                     ImportOptionRow(Icons.Rounded.FolderOpen, "Open Game Folder", target.rootPath) {
                         actionMenuGame = null; onOpenGameFolder(target)
                     }
+                    if (target.engineType.isWebEngine) {
+                        ImportOptionRow(
+                            Icons.Rounded.Translate,
+                            "Persian Patch / Translation",
+                            "Extract game text into RPGForge/Patches/${target.title}"
+                        ) {
+                            actionMenuGame = null; patchGameTarget = target
+                        }
+                    }
+                    ImportOptionRow(
+                        Icons.Rounded.Save,
+                        "Open Saves Folder",
+                        "RPGForge/Saves/${target.title}"
+                    ) {
+                        actionMenuGame = null; onOpenSavesFolder(target)
+                    }
                     ImportOptionRow(Icons.Rounded.DeleteOutline, "Remove / Delete Game", "Remove from library or delete files", danger = true) {
                         actionMenuGame = null; deleteGameTarget = target
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { actionMenuGame = null }) { Text("Close", color = M3OnSurfaceVariant) } }
+        )
+    }
+
+
+    patchGameTarget?.let { target ->
+        val status = patchStatusLine(target)
+        AlertDialog(
+            onDismissRequest = { patchGameTarget = null },
+            containerColor = SurfaceContainerLow,
+            shape = ForgeDialogShape,
+            title = { Text("Persian patch — ${target.title}", color = M3OnSurface, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Everything lives inside RPGForge/Patches/${target.title}/ so the game itself is never modified.",
+                        color = M3OnSurfaceVariant, fontSize = 12.sp
+                    )
+                    if (status.isNotBlank()) {
+                        Text(status, color = M3OnSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(
+                        "1) Extract: writes strings.json (every translatable line, keyed by file + JSON path).\n" +
+                            "2) Translate: fill the values and save as strings.fa.json in the same folder.\n" +
+                            "3) Apply: writes patched data into patch/ and the game loads it automatically.",
+                        color = M3OnSurfaceVariant, fontSize = 11.5.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = { onExtractPatchData(target); patchGameTarget = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
+                        shape = ForgeButtonShape
+                    ) { Text("Extract game data", fontWeight = FontWeight.Bold) }
+                    Button(
+                        onClick = { onApplyPatch(target); patchGameTarget = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = M3Primary, contentColor = M3OnPrimary),
+                        shape = ForgeButtonShape
+                    ) { Text("Apply patch", fontWeight = FontWeight.Bold) }
+                    TextButton(onClick = { onClearPatch(target); patchGameTarget = null }) {
+                        Text("Remove patch", color = M3Error)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { patchGameTarget = null }) { Text("Close", color = M3OnSurfaceVariant) }
+            }
         )
     }
 

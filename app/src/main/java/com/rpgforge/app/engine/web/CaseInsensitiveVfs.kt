@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
  *    parent directory ONCE and cache its normalized children in `dirCache` (O(1) RAM hits thereafter).
  *  - Supports BOTH files (`resolve`) and directories (`resolveAny`) for plugins like DKTools_Localization.
  */
-class CaseInsensitiveVfs(val rootDir: File) {
+class CaseInsensitiveVfs(val rootDir: File, private val overrideDir: File? = null) {
     private val index = ConcurrentHashMap<String, File>()
     private val dirIndex = ConcurrentHashMap<String, File>()
     // Maps canonical directory path -> Map<nfc-lowercase child name, File>
@@ -144,6 +144,22 @@ class CaseInsensitiveVfs(val rootDir: File) {
         // Safely resolve relative '..' segments inside canonicalRoot
         val candidate = File(canonicalRoot, cleaned)
         val canonicalCandidate = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+        // The candidate must stay inside the game root; the override layer is resolved
+        // separately below and is never derived from user input paths.
+
+        // 0. Translation patch / override layer (e.g. RPGForge/Patches/<Game>/patch/data)
+        overrideDir?.let { ov ->
+            // `data/Map001.json` -> overrideDir/data/Map001.json (case-insensitive)
+            val segments = cleaned.split('/').filter { it.isNotEmpty() }
+            if (segments.isEmpty()) return@let
+            var current: File = ov
+            for (seg in segments) {
+                val next = getDirChildren(current)[normalizeName(seg)] ?: return@let
+                current = next
+            }
+            if (current.isFile) return current
+        }
+
         if (!canonicalCandidate.path.startsWith(canonicalRootPath)) return null
 
         // 1. Direct exact hit (fastest path — 0 extra syscalls)

@@ -90,7 +90,9 @@ class RgssPlayerActivity : ComponentActivity() {
         activeGamepadConfig = loaded
 
         val ipcPort = 19485
-        val saveDir = File(filesDir, "saves/${File(rootPath).name}").apply { mkdirs() }
+        // RPGForge/Saves/<Game Name> — shared layout for every engine.
+        val saveDir = com.rpgforge.app.core.storage.RpgForgeStorage
+            .gameSavesDir(this, gameTitle, rootPath).apply { mkdirs() }
         val preloadFile = extractPreloadScript()
 
         val controller = RgssLiveController(

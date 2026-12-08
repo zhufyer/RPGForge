@@ -37,8 +37,8 @@ android {
         applicationId = "com.rpgforge.module.godot4"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 104
-        versionName = (project.findProperty("versionName") as String?) ?: "1.3.2"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 107
+        versionName = (project.findProperty("versionName") as String?) ?: "1.4.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -80,6 +80,18 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    // The companion modules are separate APKs and cannot see the launcher's classes,
+    // so the shared RPGForge storage layout (Saves / Patches / Games) is compiled in
+    // from a byte-identical copy: plugins/<name>-module/module/src/main/java/.../RpgForgeStorage.kt
+    sourceSets {
+        getByName("main") {
+            java.srcDirs(
+                "src/main/java",
+                "src/main/kotlin"
+            )
+        }
     }
 
     compileOptions {

@@ -28,6 +28,7 @@ import com.rpgforge.app.engine.shared.NativeCustomKeymapOverlay
 import com.rpgforge.app.engine.shared.NativeDrawerAction
 import com.rpgforge.app.engine.shared.NativeDrawerCallbacks
 import com.rpgforge.app.engine.shared.NativeGameGuardianOverlay
+import com.rpgforge.app.engine.shared.GodotSaveSync
 import com.rpgforge.app.engine.shared.NativeGameOverlayHelper
 import com.rpgforge.app.engine.shared.NativeGgEngineBridge
 import org.godotengine.godot.GodotActivity
@@ -79,6 +80,9 @@ class Godot4RuntimeActivity : GodotActivity() {
 
         // GodotActivity.onCreate() automatically reads EXTRA_COMMAND_LINE_PARAMS into commandLineParams
         super.onCreate(savedInstanceState)
+        // RPGForge/Saves/<Game> -> the engine's user:// folder, so the game boots with
+        // the player's saves already in place.
+        runCatching { GodotSaveSync.seed(this, gameTitle, gameDir) }
         applyImmersiveFullscreen()
         installOverlays()
 
@@ -120,7 +124,14 @@ class Godot4RuntimeActivity : GodotActivity() {
         )
     }
 
+    override fun onPause() {
+        // Flush saves to RPGForge/Saves/<Game> as soon as the game is backgrounded.
+        runCatching { GodotSaveSync.collect(this, gameTitle, gameDir) }
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        runCatching { GodotSaveSync.collect(this, gameTitle, gameDir) }
         runCatching { customKeymapOverlay?.destroy() }
         customKeymapOverlay = null
         runCatching { ggOverlay?.destroy() }
@@ -379,7 +390,7 @@ class Godot4RuntimeActivity : GodotActivity() {
         uiHandler.postDelayed({ dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }, 60L)
     }
 
-    private fun openGlassDrawer() {
+    private fun openGlassDrawer(openCheatTab: Boolean = false) {
         val root = findContentFrame() ?: return
         activeDrawerView?.let {
             root.removeView(it)
@@ -441,7 +452,8 @@ class Godot4RuntimeActivity : GodotActivity() {
                         closeDrawer = closeDrawer
                     )
                 }
-            )
+            ),
+            initialTab = if (openCheatTab) "Data" else "Controls"
         )
     }
 

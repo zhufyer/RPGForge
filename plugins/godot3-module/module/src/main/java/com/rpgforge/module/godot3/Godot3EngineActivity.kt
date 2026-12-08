@@ -41,6 +41,11 @@ class Godot3EngineActivity : Activity() {
         val rawRenderer = intent.getStringExtra("rf_godot_renderer") ?: "GLES3"
         val driver = if (rawRenderer.equals("GLES2", ignoreCase = true)) "GLES2" else "GLES3"
 
+        // user:// (saves, settings) -> RPGForge/Saves/<Game Name>
+        val savesRoot = com.rpgforge.app.core.storage.RpgForgeStorage
+            .gameSavesDir(this, gameTitle, gameDir)
+        runCatching { savesRoot.mkdirs() }
+
         val cheatArgs = com.rpgforge.app.engine.shared.GodotCheatEngine.buildCheatCliArgs(
             com.rpgforge.app.engine.shared.GodotCheatEngine.loadRuntimeConfig(this, gameDir)
         )

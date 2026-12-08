@@ -125,7 +125,7 @@ class NativeGameGuardianOverlay(
         wrapper.addView(speedBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginEnd = dp(6)
         })
-        wrapper.addView(ggBtn, LinearLayout.LayoutParams(dp(46), dp(46)))
+        wrapper.addView(ggBtn, LinearLayout.LayoutParams(dp(38), dp(38)))
 
         // Draggable touch + Tap (open GG) + Long-press (toggle Speedhack bar)
         var downRawX = 0f
@@ -182,18 +182,31 @@ class NativeGameGuardianOverlay(
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END
+                Gravity.TOP or Gravity.START
             ).apply {
-                topMargin = dp(68)
-                marginEnd = dp(14)
+                topMargin = dp(56)
+                marginStart = dp(8)
             }
         )
+        wrapper.visibility =
+            if (isFloatingButtonEnabled()) View.VISIBLE else View.GONE
         fabContainer = wrapper
     }
 
     fun detachFloatingButton() {
         fabContainer?.let { hostContainer.removeView(it) }
         fabContainer = null
+    }
+
+    /** Persisted per-app preference: hide the floating cheat button entirely. */
+    fun isFloatingButtonEnabled(): Boolean =
+        activity.getSharedPreferences("rpgforge_gg_prefs", android.content.Context.MODE_PRIVATE)
+            .getBoolean("floating_button", true)
+
+    fun setFloatingButtonEnabled(enabled: Boolean) {
+        activity.getSharedPreferences("rpgforge_gg_prefs", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("floating_button", enabled).apply()
+        setFloatingVisible(enabled)
     }
 
     fun setFloatingVisible(visible: Boolean) {
@@ -226,8 +239,8 @@ class NativeGameGuardianOverlay(
         }
 
         val dm = activity.resources.displayMetrics
-        val winW = (dm.widthPixels * 0.90f).toInt().coerceIn(dp(340), dp(640))
-        val winH = (dm.heightPixels * 0.90f).toInt()
+        val winW = (dm.widthPixels * 0.92f).toInt().coerceIn(dp(320), dp(620))
+        val winH = (dm.heightPixels * 0.92f).toInt()
 
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -319,7 +332,10 @@ class NativeGameGuardianOverlay(
         card.addView(tabBar)
         card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        backdrop.addView(card, FrameLayout.LayoutParams(winW, winH, Gravity.CENTER))
+        // Cheat window is docked to the top-left corner (the same anchor as the
+        // in-app menu) so it never covers the middle of the game screen.
+        backdrop.setPadding(dp(8), dp(8), 0, dp(8))
+        backdrop.addView(card, FrameLayout.LayoutParams(winW, winH, Gravity.TOP or Gravity.START))
         hostContainer.addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         dialogOverlay = backdrop
         renderTab()

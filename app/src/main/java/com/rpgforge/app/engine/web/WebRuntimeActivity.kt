@@ -51,6 +51,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.rpgforge.app.core.model.ScreenRotationMode
 import com.rpgforge.app.core.storage.EngineModuleId
+import com.rpgforge.app.core.storage.RpgForgeStorage
 import com.rpgforge.app.core.storage.SettingsStore
 import com.rpgforge.app.engine.shared.FrameGenEngine
 import com.rpgforge.app.engine.shared.FrameGenMode
@@ -110,6 +111,7 @@ class WebRuntimeActivity : ComponentActivity() {
     private var liveFgStats by mutableStateOf(FrameGenStats())
 
     private var savedGamepadConfig by mutableStateOf(GamepadLayoutConfig.defaultConfig())
+    private var compatSaveDir: File? = null
     private var activeGamepadConfig by mutableStateOf(GamepadLayoutConfig.defaultConfig())
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -132,6 +134,13 @@ class WebRuntimeActivity : ComponentActivity() {
         val rawRootPath = intent.getStringExtra(EXTRA_ROOT_PATH) ?: run { finish(); return }
         val engineLabel = intent.getStringExtra(EXTRA_ENGINE_LABEL) ?: "MZ"
         val coverImagePath = intent.getStringExtra(EXTRA_COVER_PATH)
+        // RPG Maker MV/MZ store saves in window.localStorage. Point the engine at the
+        // shared RPGForge/Saves/<Game> folder and mirror the WebView localStorage there.
+        var savesDir = intent.getStringExtra(EXTRA_SAVE_DIR)
+            ?.takeIf { it.isNotBlank() }?.let { File(it) }
+            ?: RpgForgeStorage.gameSavesDir(this, gameTitle, rawRootPath)
+        savesDir.mkdirs()
+        compatSaveDir = savesDir
         val defaultNwjsShim = intent.getBooleanExtra(EXTRA_NWJS_SHIM, true)
         val defaultErrorGuard = intent.getBooleanExtra(EXTRA_ERROR_GUARD, true)
         val defaultAssetGuard = intent.getBooleanExtra(EXTRA_ASSET_GUARD, true)
@@ -198,7 +207,18 @@ class WebRuntimeActivity : ComponentActivity() {
                                 }
 
                             bootStatus = "Starting runtime (${resolvedRoot.name})..."
-                            val vfs = CaseInsensitiveVfs(resolvedRoot)
+                            // If a Persian translation patch is applied, serve the patched
+                            // data files from RPGForge/Patches/<Game>/patch.
+                            val patchOverride = runCatching {
+                                com.rpgforge.app.core.patch.GamePatchEngine
+                                    .activeDataDir(this@WebRuntimeActivity, gameTitle, rawRootPath)
+                            }.getOrNull()
+                            if (patchOverride != null) {
+                                runOnUiThread {
+                                    runtimeLogs.add("[PATCH] serving patched data from ${patchOverride.absolutePath}")
+                                }
+                            }
+                            val vfs = CaseInsensitiveVfs(resolvedRoot, overrideDir = patchOverride)
                             vfs.warmCriticalDirs()
 
                             requestHandler = VirtualWebRequestHandler(
@@ -313,6 +333,9 @@ class WebRuntimeActivity : ComponentActivity() {
                                             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                                         }
                                         nwjsBridge?.let { addJavascriptInterface(it, "RPGForgeFS") }
+                                        compatSaveDir?.let { dir ->
+                                            addJavascriptInterface(WebSaveBridge(dir), "RPGForgeSave")
+                                        }
                                         webViewClient = object : WebViewClient() {
                                             override fun shouldInterceptRequest(
                                                 view: WebView?,
@@ -320,6 +343,13 @@ class WebRuntimeActivity : ComponentActivity() {
                                             ): WebResourceResponse? {
                                                 val req = request ?: return null
                                                 return requestHandler?.intercept(req)
+                                            }
+
+                                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                                super.onPageStarted(view, url, favicon)
+                                                if (compatSaveDir != null) {
+                                                    view?.evaluateJavascript(WebSaveBridge.mirrorScript(), null)
+                                                }
                                             }
 
                                             override fun onReceivedError(
@@ -675,6 +705,7 @@ class WebRuntimeActivity : ComponentActivity() {
         private const val EXTRA_FORCE_CANVAS = "extra_force_canvas"
         private const val EXTRA_SHOW_GAMEPAD = "extra_show_gamepad"
         private const val EXTRA_COVER_PATH = "extra_cover_path"
+        private const val EXTRA_SAVE_DIR = "extra_save_dir"
 
         fun createIntent(
             context: Context,
@@ -686,7 +717,8 @@ class WebRuntimeActivity : ComponentActivity() {
             errorGuard: Boolean = true,
             missingAssetGuard: Boolean = true,
             forceCanvas: Boolean = false,
-            coverPath: String? = null
+            coverPath: String? = null,
+            saveDir: String? = null
         ): Intent = Intent(context, WebRuntimeActivity::class.java).apply {
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_ROOT_PATH, rootPath)
@@ -697,6 +729,7 @@ class WebRuntimeActivity : ComponentActivity() {
             putExtra(EXTRA_FORCE_CANVAS, forceCanvas)
             putExtra(EXTRA_SHOW_GAMEPAD, showGamepad)
             if (!coverPath.isNullOrBlank()) putExtra(EXTRA_COVER_PATH, coverPath)
+            if (!saveDir.isNullOrBlank()) putExtra(EXTRA_SAVE_DIR, saveDir)
         }
     }
 }

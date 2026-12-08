@@ -170,7 +170,7 @@ fun RpgForgeApp(
                 )
             }
             scope.launch { repo.recordSession(game.id, 60) }
-            launchGameActivity(context, game, prefs)
+            launchGameActivity(context, game, prefs, repo.savesDirFor(game).absolutePath)
         } else {
             pendingAutoInstallLaunch = game
         }
@@ -341,18 +341,67 @@ fun RpgForgeApp(
                         },
                         onDeleteGame = { game, deleteFiles ->
                             scope.launch {
-                                val res = repo.deleteGame(game, deleteFiles)
+                                val res = repo.deleteGame(game, deleteFiles, deleteSaves = deleteFiles)
                                 statusBanner = if (deleteFiles) {
                                     res.fold(
-                                        onSuccess = { deleted -> if (deleted) "Deleted \"${game.title}\" and its folder" else "Removed \"${game.title}\" (some files could not be deleted)" },
-                                        onFailure = { "Removed from library, folder delete error: ${it.message}" }
+                                        onSuccess = { removed ->
+                                            if (removed != null) "Deleted \"${game.title}\" and its files + saves"
+                                            else "Kept \"${game.title}\": nothing was deleted (check storage permission)"
+                                        },
+                                        onFailure = { "Delete failed: ${it.message}" }
                                     )
-                                } else "Removed \"${game.title}\" from library"
+                                } else "Removed \"${game.title}\" from library (files kept)"
                             }
                         },
                         onCreateShortcut = { game ->
                             val res = ShortcutHelper.pinGameShortcut(context, game)
                             statusBanner = res.fold(onSuccess = { it }, onFailure = { "Shortcut failed: ${it.message}" })
+                        },
+                        onOpenSavesFolder = { game ->
+                            val saves = repo.savesDirFor(game).apply { mkdirs() }
+                            val opened = openFolderInFileManager(context, saves)
+                            statusBanner = if (opened) "Opened saves: ${saves.absolutePath}"
+                            else { copyToClipboard(context, saves.absolutePath); "Saves path: ${saves.absolutePath}" }
+                        },
+                        onExtractPatchData = { game ->
+                            scope.launch {
+                                statusBanner = "Extracting game data…"
+                                val res = com.rpgforge.app.core.patch.GamePatchEngine.extract(
+                                    context, game.title, game.rootPath, game.engineType.displayName
+                                )
+                                statusBanner = res.fold(
+                                    onSuccess = { s -> s.notes.firstOrNull() ?: "Extracted ${s.extractedStrings} strings" },
+                                    onFailure = { "Extract failed: ${it.message}" }
+                                )
+                            }
+                        },
+                        onApplyPatch = { game ->
+                            scope.launch {
+                                val res = com.rpgforge.app.core.patch.GamePatchEngine.apply(context, game.title, game.rootPath)
+                                statusBanner = res.fold(
+                                    onSuccess = { s -> s.notes.firstOrNull() ?: "Patch applied" },
+                                    onFailure = { "Apply failed: ${it.message}" }
+                                )
+                            }
+                        },
+                        onClearPatch = { game ->
+                            scope.launch {
+                                com.rpgforge.app.core.patch.GamePatchEngine.clearPatch(context, game.title, game.rootPath)
+                                statusBanner = "Patch removed for \"${game.title}\""
+                            }
+                        },
+                        patchStatusLine = { game ->
+                            val dir = com.rpgforge.app.core.patch.GamePatchEngine
+                                .patchesDir(context, game.title, game.rootPath)
+                            val manifest = java.io.File(dir, "manifest.json")
+                            if (!manifest.exists()) "No patch yet"
+                            else runCatching {
+                                val o = org.json.JSONObject(manifest.readText())
+                                val strings = o.optInt("strings", 0)
+                                val applied = o.optInt("applied", 0)
+                                val translated = java.io.File(dir, "strings.fa.json").let { if (it.exists()) it.length() / 1024 else 0 }
+                                "strings: $strings · applied: $applied · strings.fa.json: ${translated} KB"
+                            }.getOrDefault("No patch yet")
                         },
                         onOpenGameFolder = { game ->
                             val folder = repo.resolveDeletableFolder(game)
@@ -453,7 +502,7 @@ fun RpgForgeApp(
                     pendingAutoInstallLaunch = null
                     if (target != null) {
                         scope.launch { repo.recordSession(target.id, 60) }
-                        launchGameActivity(context, target, prefs)
+                        launchGameActivity(context, target, prefs, repo.savesDirFor(target).absolutePath)
                     }
                 },
                 onDismiss = { pendingAutoInstallLaunch = null }
@@ -686,7 +735,12 @@ private fun copyToClipboard(context: Context, text: String) {
     cm.setPrimaryClip(ClipData.newPlainText("RPGForge Path", text))
 }
 
-private fun launchGameActivity(context: Context, game: GameEntry, prefs: AppPreferences) {
+private fun launchGameActivity(
+    context: Context,
+    game: GameEntry,
+    prefs: AppPreferences,
+    saveDir: String? = null
+) {
     val intent = when {
         game.engineType.isWebEngine -> WebRuntimeActivity.createIntent(
             context = context,
@@ -698,7 +752,8 @@ private fun launchGameActivity(context: Context, game: GameEntry, prefs: AppPref
             showGamepad = prefs.showVirtualGamepadByDefault,
             errorGuard = prefs.errorGuardEnabled,
             missingAssetGuard = prefs.missingAssetGuardEnabled,
-            forceCanvas = prefs.forceCanvasDefault
+            forceCanvas = prefs.forceCanvasDefault,
+            saveDir = saveDir
         )
         game.engineType.isRgssEngine -> RgssPlayerActivity.createIntent(
             context = context,

@@ -206,7 +206,8 @@ object NativeGameOverlayHelper {
     fun showGlassmorphicDrawer(
         activity: Activity,
         hostContainer: FrameLayout,
-        callbacks: NativeDrawerCallbacks
+        callbacks: NativeDrawerCallbacks,
+        initialTab: String = "Controls"
     ): View {
         val backdrop = FrameLayout(activity).apply {
             setBackgroundColor(Color.parseColor("#73000000"))
@@ -307,7 +308,7 @@ object NativeGameOverlayHelper {
         detailPane.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val railViews = mutableListOf<Triple<String, LinearLayout, Pair<ImageView, TextView>>>()
-        var activeTab = "Controls"
+        var activeTab = initialTab
 
         fun renderTab(tab: String) {
             activeTab = tab
@@ -486,17 +487,19 @@ object NativeGameOverlayHelper {
         panel.addView(detailPane, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
 
         val dm = activity.resources.displayMetrics
-        val panelW = (dm.widthPixels * 0.80f).toInt().coerceIn(dp(activity, 380), dp(activity, 640))
+        val panelW = (dm.widthPixels * 0.80f).toInt().coerceIn(dp(activity, 360), dp(activity, 620))
         val panelH = (dm.heightPixels * 0.92f).toInt()
 
+        // Docked to the TOP-LEFT corner (moved off the right edge on purpose).
         backdrop.addView(
             panel,
-            FrameLayout.LayoutParams(panelW, panelH, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                marginEnd = dp(activity, 14)
+            FrameLayout.LayoutParams(panelW, panelH, Gravity.TOP or Gravity.START).apply {
+                marginStart = dp(activity, 10)
+                topMargin = dp(activity, 10)
             }
         )
 
-        renderTab("Controls")
+        renderTab(initialTab)
         hostContainer.addView(backdrop, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return backdrop
     }

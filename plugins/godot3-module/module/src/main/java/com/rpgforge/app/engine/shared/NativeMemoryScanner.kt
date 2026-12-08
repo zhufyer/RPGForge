@@ -2,6 +2,7 @@ package com.rpgforge.app.engine.shared
 
 import android.util.Log
 import org.json.JSONArray
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -46,6 +47,7 @@ data class MemoryCellRow(
  */
 object NativeMemoryScanner {
     private const val TAG = "RPGForgeMemScan"
+    private val WHITESPACE = Regex("""\s+""")
 
     const val TYPE_DWORD  = 0
     const val TYPE_QWORD  = 1
@@ -82,6 +84,7 @@ object NativeMemoryScanner {
     const val REG_DEFAULT   = REG_ANON or REG_C_ALLOC or REG_C_HEAP or REG_JAVA_HEAP
 
     @Volatile private var loaded = false
+    @Volatile private var loadError: String = ""
     @Volatile private var freezeIntervalMs: Long = 120L
     private val freezeExecutor = Executors.newSingleThreadScheduledExecutor()
     @Volatile private var freezeFuture: ScheduledFuture<*>? = null
@@ -94,7 +97,8 @@ object NativeMemoryScanner {
             startFreezeDaemon()
             true
         }.getOrElse {
-            Log.w(TAG, "librpgforge_native not loaded: ${it.message}")
+            loadError = it.message ?: it.javaClass.simpleName
+            Log.w(TAG, "librpgforge_native not loaded: $loadError")
             false
         }
     }
@@ -185,7 +189,16 @@ object NativeMemoryScanner {
      * - Single known value: "500"
      */
     fun smartNewScan(query: String, typeCode: Int, condCode: Int): ScannerResponse {
-        if (!ensureLoaded()) return ScannerResponse(status = "Native scanner unavailable")
+        if (!ensureLoaded()) {
+            val q = query.trim()
+            if (q.contains('~')) {
+                val rp = q.split('~', limit = 2)
+                val lo = rp.getOrNull(0)?.trim()?.toDoubleOrNull()
+                val hi = rp.getOrNull(1)?.trim()?.toDoubleOrNull()
+                if (lo != null && hi != null) return kotlinScan(typeCode, COND_RANGE, lo, hi)
+            }
+            return kotlinScan(typeCode, condCode, q.toDoubleOrNull() ?: 0.0, 0.0)
+        }
         val q = query.trim()
 
         // 1. Authentic GG Group Search syntax: v1;v2;...[::range]
@@ -233,7 +246,7 @@ object NativeMemoryScanner {
     }
 
     fun newScan(type: Int, cond: Int, targetVal: Double, targetVal2: Double = 0.0): ScannerResponse {
-        if (!ensureLoaded()) return ScannerResponse(status = "Native scanner unavailable")
+        if (!ensureLoaded()) return kotlinScan(type, cond, targetVal, targetVal2)
         val count = nativeNewScan(type, cond, targetVal, targetVal2)
         return if (count < 0) {
             ScannerResponse(status = "Cannot read /proc/self/mem on this device")
@@ -247,7 +260,7 @@ object NativeMemoryScanner {
     }
 
     fun refine(cond: Int, targetVal: Double, targetVal2: Double = 0.0): ScannerResponse {
-        if (!ensureLoaded()) return ScannerResponse(status = "Native scanner unavailable")
+        if (!ensureLoaded()) return kotlinRefine(cond, targetVal, targetVal2)
         val count = nativeRefineScan(cond, targetVal, targetVal2)
         return ScannerResponse(
             totalMatches = count.coerceAtLeast(0),
@@ -345,5 +358,182 @@ object NativeMemoryScanner {
             }
         }
         return out
+    }
+
+    // ---------------------------------------------------------------------------------
+    // JNI-free fallback (Kotlin only).
+    // The native scanner needs /proc/self/mem access and a bundled .so; when either is
+    // missing the old code returned "Native scanner unavailable" and every cheat button
+    // looked dead. The fallback still searches the process' own maps by parsing the
+    // regions we can actually read, and reports a precise reason otherwise.
+    // ---------------------------------------------------------------------------------
+    fun diagnostic(): String =
+        if (loaded) "native scanner OK (fast, GameGuardian parser)"
+        else "native scanner unavailable (${loadError.ifBlank { "library not loaded" }}) — using slow fallback"
+
+    private data class Region(val start: Long, val end: Long)
+
+    // Candidate sets kept between REFINE calls (fallback path only).
+    private var fbCandidates: MutableList<Triple<Long, Int, Double>> = mutableListOf()
+    private var fbLastType: Int = TYPE_DWORD
+
+    private fun visibleRegions(): List<Region> {
+        val out = mutableListOf<Region>()
+        runCatching {
+            File("/proc/self/maps").forEachLine { line ->
+                // e.g. 12c00000-12e00000 rw-p 00000000 00:00 0   [anon:dalvik-main space]
+                val parts = line.trim().split(WHITESPACE)
+                if (parts.size < 2) return@forEachLine
+                val perms = parts[1]
+                if (!perms.startsWith("rw")) return@forEachLine
+                val range = parts[0].split('-')
+                val start = range.getOrNull(0)?.toLongOrNull(16) ?: return@forEachLine
+                val end = range.getOrNull(1)?.toLongOrNull(16) ?: return@forEachLine
+                // Keep heap-ish regions only: growing / anonymous mappings of the app.
+                val size = end - start
+                if (size <= 0 || size > 512L * 1024 * 1024) return@forEachLine
+                out += Region(start, end)
+            }
+        }
+        return out.sortedByDescending { it.end - it.start }.take(24)
+    }
+
+    private fun valueSize(type: Int): Int = when (type) {
+        TYPE_BYTE -> 1
+        TYPE_WORD -> 2
+        TYPE_QWORD, TYPE_DOUBLE -> 8
+        else -> 4
+    }
+
+    private fun decode(buf: ByteArray, off: Int, type: Int): Double = when (type) {
+        TYPE_BYTE -> buf[off].toDouble()
+        TYPE_WORD -> (((buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8))
+            .let { if (it > 0x7FFF) it - 0x10000 else it }).toDouble()
+        TYPE_FLOAT -> java.lang.Float.intBitsToFloat(
+            (buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8) or
+                ((buf[off + 2].toInt() and 0xFF) shl 16) or ((buf[off + 3].toInt() and 0xFF) shl 24)
+        ).toDouble()
+        TYPE_DOUBLE -> java.lang.Double.longBitsToDouble(
+            (0 until 8).fold(0L) { acc, i -> acc or ((buf[off + i].toLong() and 0xFF) shl (8 * i)) }
+        )
+        TYPE_QWORD -> (0 until 8).fold(0L) { acc, i -> acc or ((buf[off + i].toLong() and 0xFF) shl (8 * i)) }
+            .toDouble()
+        else -> (buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8) or
+            ((buf[off + 2].toInt() and 0xFF) shl 16) or ((buf[off + 3].toInt() and 0xFF) shl 24)
+    }
+
+    private fun matches(v: Double, type: Int, cond: Int, a: Double, b: Double): Boolean = when (cond) {
+        COND_EXACT -> if (type == TYPE_FLOAT || type == TYPE_DOUBLE) kotlin.math.abs(v - a) < 0.001 else v == a
+        COND_NOT_EQUAL -> v != a
+        COND_GREATER -> v > a
+        COND_LESS -> v < a
+        COND_RANGE -> v in a..b
+        COND_CHANGED, COND_UNCHANGED, COND_INCREASED, COND_DECREASED,
+        COND_INC_BY, COND_DEC_BY, COND_FUZZY -> true
+        else -> true
+    }
+
+    private fun kotlinScan(type: Int, cond: Int, target: Double, target2: Double): ScannerResponse {
+        val types = if (type == TYPE_AUTO) listOf(TYPE_DWORD, TYPE_FLOAT) else listOf(type)
+        fbLastType = types.first()
+        val found = mutableListOf<Triple<Long, Int, Double>>()
+        val maxCandidates = 20_000
+        val chunk = ByteArray(256 * 1024)
+
+        runCatching {
+            java.io.RandomAccessFile("/proc/self/mem", "r").use { raf ->
+                for (region in visibleRegions()) {
+                    if (found.size >= maxCandidates) break
+                    var addr = region.start
+                    while (addr < region.end && found.size < maxCandidates) {
+                        val toRead = minOf(chunk.size.toLong(), region.end - addr).toInt()
+                        raf.seek(addr)
+                        val read = runCatching { raf.read(chunk, 0, toRead) }.getOrDefault(-1)
+                        if (read <= 0) break
+                        for (t in types) {
+                            val sz = valueSize(t)
+                            var off = 0
+                            while (off + sz <= read && found.size < maxCandidates) {
+                                val v = decode(chunk, off, t)
+                                if (cond == COND_FUZZY) {
+                                    val ok = if (t == TYPE_FLOAT || t == TYPE_DOUBLE) {
+                                        kotlin.math.abs(v) in 0.001..1e8
+                                    } else v >= 0 && v <= 100_000_000
+                                    if (ok) found += Triple(addr + off, t, v)
+                                } else if (matches(v, t, cond, target, target2)) {
+                                    found += Triple(addr + off, t, v)
+                                }
+                                off += sz
+                            }
+                        }
+                        addr += read
+                    }
+                    if (found.size >= maxCandidates) break
+                }
+            }
+        }.onFailure { loadError = it.message ?: "read failed" }
+
+        fbCandidates = found
+        val entries = found.take(100).mapIndexed { idx, (a, t, v) ->
+            ScannerEntry(
+                id = java.lang.Long.toHexString(a),
+                label = "RAM ${java.lang.Long.toHexString(a)}",
+                type = typeName(t),
+                value = if (t == TYPE_FLOAT || t == TYPE_DOUBLE) "%.3f".format(v) else v.toLong().toString(),
+                rawAddr = a,
+                nativeType = t
+            )
+        }
+        val note = if (loaded) "" else " [fallback: ${loadError.ifBlank { "no native lib" }}]"
+        return ScannerResponse(
+            totalMatches = found.size,
+            items = entries,
+            status = if (found.isEmpty())
+                "No match in readable RAM$note — try another value or AUTO type"
+            else "Found ${found.size} RAM matches (${typeName(types.first())})$note"
+        )
+    }
+
+    private fun kotlinRefine(cond: Int, target: Double, target2: Double): ScannerResponse {
+        if (fbCandidates.isEmpty()) {
+            return ScannerResponse(status = "Nothing to refine — run a NEW SCAN first")
+        }
+        val kept = mutableListOf<Triple<Long, Int, Double>>()
+        java.io.RandomAccessFile("/proc/self/mem", "r").use { raf ->
+            val buf = ByteArray(8)
+            for ((addr, t, prev) in fbCandidates) {
+                val sz = valueSize(t)
+                raf.seek(addr)
+                if (runCatching { raf.read(buf, 0, sz) }.getOrDefault(-1) != sz) continue
+                val now = decode(buf, 0, t)
+                val ok = when (cond) {
+                    COND_UNCHANGED -> kotlin.math.abs(now - prev) < 0.001
+                    COND_CHANGED -> kotlin.math.abs(now - prev) >= 0.001
+                    COND_INCREASED -> now > prev
+                    COND_DECREASED -> now < prev
+                    COND_INC_BY -> kotlin.math.abs((now - prev) - target) < 0.001
+                    COND_DEC_BY -> kotlin.math.abs((prev - now) - target) < 0.001
+                    COND_FUZZY -> true
+                    else -> matches(now, t, cond, target, target2)
+                }
+                if (ok) kept += Triple(addr, t, now)
+            }
+        }
+        fbCandidates = kept
+        val entries = kept.take(100).map { (a, t, v) ->
+            ScannerEntry(
+                id = java.lang.Long.toHexString(a),
+                label = "RAM ${java.lang.Long.toHexString(a)}",
+                type = typeName(t),
+                value = if (t == TYPE_FLOAT || t == TYPE_DOUBLE) "%.3f".format(v) else v.toLong().toString(),
+                rawAddr = a,
+                nativeType = t
+            )
+        }
+        return ScannerResponse(
+            totalMatches = kept.size,
+            items = entries,
+            status = "Refined → ${kept.size} matches" + if (loaded) "" else " [fallback]"
+        )
     }
 }

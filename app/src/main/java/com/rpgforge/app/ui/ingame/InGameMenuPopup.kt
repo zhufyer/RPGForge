@@ -142,10 +142,11 @@ fun InGameMenuPopup(
     onUpdateCompatOptions: ((com.rpgforge.app.engine.web.WebCompatOptions) -> Unit)? = null,
     onOpenRemapEditor: () -> Unit = {},
     onHideHud: (() -> Unit)? = null,
+    startOnCheats: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var activeTab by remember { mutableStateOf(DrawerTab.CONTROLS) }
+    var activeTab by remember { mutableStateOf(if (startOnCheats) DrawerTab.CHEATS else DrawerTab.CONTROLS) }
     var cheatSubTab by remember { mutableStateOf(CheatSubTab.SCANNER) }
     var showExitModal by remember { mutableStateOf(false) }
 
@@ -205,17 +206,17 @@ fun InGameMenuPopup(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f))
+                .background(Color.Black.copy(alpha = 0.35f))
                 .clickable(onClick = onDismiss)
                 .padding(14.dp),
-            contentAlignment = Alignment.CenterEnd
+            contentAlignment = Alignment.TopStart
         ) {
             // Floating rounded glassmorphic panel docked right
             Row(
                 modifier = Modifier
                     .fillMaxHeight(0.94f)
-                    .fillMaxWidth(0.74f)
-                    .widthIn(min = 410.dp, max = 560.dp)
+                    .fillMaxWidth(0.68f)
+                    .widthIn(min = 360.dp, max = 520.dp)
                     .clip(ForgeDialogShape)
                     .background(GlassSurface)
                     .border(1.dp, ForgeBevelBorderBrush, ForgeDialogShape)
@@ -859,6 +860,7 @@ fun InGameMenuPopup(
 
                                     CheatSubTab.QUICK -> {
                                         GlassCardGroup {
+                                            GlassHint("Quick toggles act on the game's own Ruby/JS state and need the engine bridge. Use Search for raw RAM edits on any engine.")
                                             GlassSwitchRow("God Mode (Lock HP)", "Keep party HP at 100%", cheatFlags.godMode) {
                                                 cheatFlags = cheatFlags.copy(godMode = it)
                                                 scope.launch { controller.setCheatFlag("godMode", it) }

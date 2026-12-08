@@ -451,6 +451,13 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         nativeSetEnv("RPGFORGE_NATIVE_LIB_DIR", applicationInfo.nativeLibraryDir)
         nativeSetEnv("RPGFORGE_GAME_DIR", gameDir)
         nativeSetEnv("RPGFORGE_GAME_TITLE", gameTitle)
+        // Every save lives in RPGForge/Saves/<Game Name>/ on the shared public root.
+        runCatching {
+            val saveDir = com.rpgforge.app.core.storage.RpgForgeStorage
+                .gameSavesDir(this, gameTitle, gameDir)
+            nativeSetEnv("RPGFORGE_SAVE_DIR", saveDir.absolutePath)
+            nativeSetEnv("RPGFORGE_ROOT", com.rpgforge.app.core.storage.RpgForgeStorage.root(this).absolutePath)
+        }
         nativeSetEnv("RPGFORGE_ISOLATED_SAVES", if (isolatedSaves) "1" else "0")
         nativeSetEnv("RPGFORGE_DEV_CONSOLE", if (devConsole) "1" else "0")
         nativeSetEnv("RPGFORGE_AUTOSAVE_PAUSE", if (autoSavePause) "1" else "0")
@@ -535,6 +542,19 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onPause() {
+        // Ren'Py writes into RPGForge/Saves/<Game> directly (RPGFORGE_SAVE_DIR), but a
+        // game may also keep saves next to itself; mirror both so nothing is lost.
+        runCatching {
+            val shared = com.rpgforge.app.core.storage.RpgForgeStorage
+                .gameSavesDir(this, gameTitle, gameDir)
+            listOf(File(gameDir, "saves"), File(gameDir, "game/saves"))
+                .filter { it.isDirectory }
+                .forEach { src -> runCatching { src.copyRecursively(shared, overwrite = true) } }
+        }
+        super.onPause()
     }
 
     override fun onDestroy() {

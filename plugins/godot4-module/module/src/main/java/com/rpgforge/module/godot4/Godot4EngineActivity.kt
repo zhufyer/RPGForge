@@ -49,6 +49,12 @@ class Godot4EngineActivity : Activity() {
         val moduleVersion = intent.getStringExtra("rf_module_version") ?: "v1.0.0"
         val preferredRenderer = intent.getStringExtra("rf_godot_renderer") ?: "opengl3"
 
+        // user:// (saves, settings) -> RPGForge/Saves/<Game Name>
+        val savesRoot = com.rpgforge.app.core.storage.RpgForgeStorage
+            .gameSavesDir(this, gameTitle, gameDir)
+        runCatching { savesRoot.mkdirs() }
+
+
         val cheatArgs = com.rpgforge.app.engine.shared.GodotCheatEngine.buildCheatCliArgs(
             com.rpgforge.app.engine.shared.GodotCheatEngine.loadRuntimeConfig(this, gameDir)
         )

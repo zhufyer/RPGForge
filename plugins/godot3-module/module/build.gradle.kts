@@ -37,8 +37,8 @@ android {
         applicationId = "com.rpgforge.module.godot3"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 103
-        versionName = (project.findProperty("versionName") as String?) ?: "1.3.2"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 106
+        versionName = (project.findProperty("versionName") as String?) ?: "1.4.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -67,6 +67,14 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+        }
+    }
+
+    // Shared RPGForge storage layout (Saves / Patches / Games) is compiled into this
+    // module too — companion APKs cannot reference the launcher's classes.
+    sourceSets {
+        getByName("main") {
+            java.srcDirs("src/main/java", "src/main/kotlin")
         }
     }
 

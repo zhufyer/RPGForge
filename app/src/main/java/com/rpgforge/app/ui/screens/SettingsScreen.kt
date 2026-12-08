@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +79,7 @@ fun SettingsScreen(
     onRequestStoragePermission: () -> Unit,
     onOpenModulesTab: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Column(modifier = Modifier.fillMaxSize().background(AmoledBackground)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
@@ -175,6 +177,18 @@ fun SettingsScreen(
                             else "Tap to grant MANAGE_EXTERNAL_STORAGE permission",
                             color = M3OnSurfaceVariant,
                             fontSize = 11.sp
+                        )
+                        val root = com.rpgforge.app.core.storage.RpgForgeStorage.root(context)
+                        Text(
+                            "RPGForge root: ${root.absolutePath}",
+                            color = M3OnSurfaceVariant,
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            "Saves/ · Patches/ · Games/ — every engine writes here",
+                            color = M3OnSurfaceVariant,
+                            fontSize = 10.5.sp
                         )
                     }
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White)

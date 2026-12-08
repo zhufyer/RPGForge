@@ -38,8 +38,8 @@ android {
         applicationId = "com.rpgforge.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 118
-        versionName = (project.findProperty("versionName") as String?) ?: "1.3.2"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 121
+        versionName = (project.findProperty("versionName") as String?) ?: "1.4.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

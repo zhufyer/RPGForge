@@ -49,8 +49,22 @@ class GameRepository(private val context: Context) {
         }
     }
 
+    /**
+     * ZIP imports are extracted into `RPGForge/Games/<Game Name>` (public, user-visible)
+     * with a per-game folder, so one game never overwrites another.
+     */
     val gamesRootDir: File
-        get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "games").apply { mkdirs() }
+        get() = RpgForgeStorage.gamesRoot(context)
+
+    /** `RPGForge/Saves` — every engine keeps the per-game save folder here. */
+    val savesRootDir: File
+        get() = RpgForgeStorage.savesRoot(context)
+
+    fun savesDirFor(game: GameEntry): File =
+        RpgForgeStorage.gameSavesDir(context, game.title, game.rootPath)
+
+    fun savesDirFor(title: String, rootPath: String): File =
+        RpgForgeStorage.gameSavesDir(context, title, rootPath)
 
     val rtpRootDir: File
         get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "rtp").apply { mkdirs() }
@@ -83,18 +97,77 @@ class GameRepository(private val context: Context) {
         return root
     }
 
-    suspend fun deleteGame(game: GameEntry, deleteFilesFromDisk: Boolean = false): Result<Boolean> = withContext(Dispatchers.IO) {
-        dao.delete(game)
-        if (!deleteFilesFromDisk) return@withContext Result.success(false)
+    /** Safety net: never delete a whole volume or another app's data directory. */
+    private fun isSafeDeletionTarget(target: File): Boolean {
+        val path = target.absolutePath
+        if (path.length <= 12) return false
+        val protected = listOf(
+            "/storage/emulated/0",
+            "/storage/emulated",
+            "/storage",
+            "/sdcard",
+            "/data",
+            "/data/data",
+            "/data/user/0",
+            context.getExternalFilesDir(null)?.absolutePath ?: "\u0000",
+            RpgForgeStorage.root(context).absolutePath
+        )
+        if (protected.any { it.isNotBlank() && path == it }) return false
+        if (path.count { it == '/' } < 3) return false
+        return true
+    }
+
+    /**
+     * Removes a game. `deleteFilesFromDisk` deletes the game folder recursively and the
+     * per-game `RPGForge/Saves/<Name>` folder when [deleteSaves] is true.
+     * Returns the folder that was really removed (null when nothing could be deleted) so
+     * the UI reports the true outcome instead of pretending the delete worked.
+     */
+    suspend fun deleteGame(
+        game: GameEntry,
+        deleteFilesFromDisk: Boolean = false,
+        deleteSaves: Boolean = true
+    ): Result<File?> = withContext(Dispatchers.IO) {
         runCatching {
-            val target = resolveDeletableFolder(game)
-            if (target.exists() && target.absolutePath.length > 10) {
-                target.deleteRecursively()
-            } else {
-                false
+            var removed: File? = null
+            if (deleteFilesFromDisk) {
+                val target = resolveDeletableFolder(game)
+                if (target.exists() && isSafeDeletionTarget(target)) {
+                    target.deleteRecursively()
+                    if (!target.exists()) removed = target
+                }
+                if (deleteSaves) {
+                    val saves = RpgForgeStorage.gameSavesDir(context, game.title, game.rootPath)
+                    if (saves.exists() && isSafeDeletionTarget(saves)) saves.deleteRecursively()
+                }
             }
+            // Only drop the library row once the files are really gone, otherwise the
+            // entry disappears and the folder stays on disk forever.
+            if (!deleteFilesFromDisk || removed != null) dao.delete(game)
+            removed
         }
     }
+
+    /** Copies an engine's own save folder into RPGForge/Saves/<Game> (backup after exit). */
+    suspend fun mirrorSavesIntoLibrary(gameTitle: String, rootPath: String, sourceDirs: List<File>) =
+        withContext(Dispatchers.IO) {
+            val dest = RpgForgeStorage.gameSavesDir(context, gameTitle, rootPath)
+            var copied = 0
+            sourceDirs.filter { it.exists() && it.isDirectory }.forEach { src ->
+                src.walkTopDown().filter { it.isFile }.forEach { f ->
+                    val rel = runCatching { f.relativeTo(src).path }.getOrNull() ?: return@forEach
+                    val out = File(dest, rel)
+                    runCatching {
+                        if (!out.exists() || out.length() != f.length() || out.lastModified() < f.lastModified()) {
+                            out.parentFile?.mkdirs()
+                            f.copyTo(out, overwrite = true)
+                            copied++
+                        }
+                    }
+                }
+            }
+            copied
+        }
 
     suspend fun copyCustomIconFromUri(uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
@@ -188,8 +261,7 @@ class GameRepository(private val context: Context) {
      * Extracts a user-selected .zip archive safely and registers ALL detected RPG Maker games inside it.
      */
     suspend fun importFromZipUri(zipUri: Uri, suggestedName: String): Result<List<DetectedGame>> = withContext(Dispatchers.IO) {
-        val safeFolderName = suggestedName.substringBeforeLast(".")
-            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val safeFolderName = RpgForgeStorage.sanitize(suggestedName.substringBeforeLast("."))
             .ifBlank { "game_${System.currentTimeMillis()}" }
         val targetDir = File(gamesRootDir, safeFolderName).apply { mkdirs() }
         val canonicalTarget = targetDir.canonicalPath
@@ -225,12 +297,45 @@ class GameRepository(private val context: Context) {
         }
 
         val all = GameDetector.detectAllInDirectory(targetDir, maxDepth = 5)
-        if (all.isEmpty()) {
+        // Zips exported by itch.io / RPG Maker usually wrap the project in one extra
+        // folder. Flatten it so the game lands directly in RPGForge/Games/<Game Name>.
+        val flattened = flattenSingleWrapper(targetDir)
+        val detectedIn = if (flattened != null) {
+            GameDetector.detectAllInDirectory(flattened, maxDepth = 5)
+        } else emptyList()
+        val result = if (detectedIn.isNotEmpty()) detectedIn else all
+        if (result.isEmpty()) {
             Result.failure(IllegalArgumentException("No supported RPG Maker project found inside ZIP."))
         } else {
-            registerDetectedGames(all)
-            Result.success(all)
+            registerDetectedGames(result)
+            Result.success(result)
         }
+    }
+
+    /**
+     * If `<targetDir>` contains exactly one directory and no game-defining file at its
+     * own top level, moves the inner directory's contents up one level.
+     */
+    private fun flattenSingleWrapper(targetDir: File): File? {
+        val children = targetDir.listFiles()?.filterNot { it.name.startsWith(".") } ?: return null
+        val dirs = children.filter { it.isDirectory }
+        val files = children.filter { it.isFile }
+        if (dirs.size != 1 || files.isNotEmpty()) return null
+        val inner = dirs.first()
+        val innerChildren = inner.listFiles() ?: return null
+        // Only flatten when the inner folder actually holds the game tree.
+        val looksLikeGame = innerChildren.any {
+            it.isFile && it.name.lowercase() in setOf(
+                "game.exe", "game.ini", "package.json", "project.godot", "data.wolf",
+                "game.rgss3a", "game.rgssad", "index.html"
+            )
+        } || innerChildren.any { it.isDirectory && it.name.lowercase() in setOf("www", "game", "data", "js") }
+        if (!looksLikeGame) return null
+        innerChildren.forEach { child ->
+            runCatching { child.renameTo(File(targetDir, child.name)) }
+        }
+        runCatching { inner.delete() }
+        return targetDir
     }
 
     suspend fun getRtpStatuses(): List<RtpPackageStatus> = withContext(Dispatchers.IO) {
