@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="fa" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>RPGForge v1.5.1 — shipped panel (what the APK builds)</title>
+<style>
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{margin:0;background:#07070b;color:#EDEDF2;padding:22px;
+       font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif}
+  h1{font-size:17px;margin:0 0 4px}
+  .lead{color:#82828f;font-size:12px;margin:0 0 20px;line-height:1.7}
+  .frame{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;
+         border:1px solid #24242e;background:#000}
+  .game{position:absolute;inset:0;
+     background:radial-gradient(circle at 72% 34%,#22333f 0%,#0c1116 58%),
+                radial-gradient(circle at 14% 84%,#16242e 0%,transparent 62%),
+                linear-gradient(#05070b,#04060a)}
+  .spark{position:absolute;width:2px;height:2px;border-radius:9px;background:#cfe6ff;opacity:.7}
+  .hp{position:absolute;right:16px;top:12px;font:700 10px/1.6 ui-monospace,monospace;color:#dfe9f2;opacity:.7}
+  .pill{position:absolute;left:12px;top:12px;display:flex;align-items:center;gap:6px;
+     background:rgba(12,12,16,.66);border:1px solid rgba(255,255,255,.12);border-radius:99px;
+     padding:4px 9px;font:800 10px/1 ui-monospace,monospace;color:#eaf6ff}
+  .pill i{width:6px;height:6px;border-radius:9px;background:#34D399;box-shadow:0 0 8px #34D399}
+
+  /* the panel exactly as the Compose code lays it out */
+  .panel{position:absolute;left:0;top:0;bottom:0;width:46%;min-width:330px;
+     background:#141419;border-right:1px solid rgba(255,255,255,.08);
+     border-radius:0 22px 22px 0;box-shadow:18px 0 50px rgba(0,0,0,.55);
+     padding:10px 12px;display:flex;flex-direction:column;gap:9px}
+  .hdr{display:flex;align-items:center;gap:9px}
+  .logo{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;
+     background:linear-gradient(100deg,#FF7A18,#FF4D00);color:#160A02;
+     font:900 12px/1 ui-monospace,monospace}
+  .gn{font-size:13.5px;font-weight:800;line-height:1.15}
+  .ge{font-size:9px;letter-spacing:.7px;color:#8e8e9c;font-weight:600;margin-top:2px}
+  .x{margin-left:auto;width:26px;height:26px;border-radius:99px;background:rgba(255,255,255,.06);
+     display:grid;place-items:center;color:#9ea0ad;font-size:12px}
+
+  .chips{display:flex;gap:5px;overflow:hidden}
+  .chip{font-size:10px;font-weight:800;padding:6px 9px;border-radius:9px;
+        background:rgba(255,255,255,.07);color:#9a9aa8;white-space:nowrap}
+  .chip.on{background:#fff;color:#0a0a10}
+  .chip.acc{background:#FF7A18;color:#160A02}
+  .chip.dgr{background:rgba(255,106,90,.14);color:#FF6A5A}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+  .st{border-radius:8px;padding:6px 7px;background:rgba(255,255,255,.055);
+      border:1px solid rgba(255,255,255,.06)}
+  .st .k{font-size:7.5px;letter-spacing:.7px;color:#8e8e9c;font-weight:600}
+  .st .v{font:800 13px/1.2 ui-monospace,monospace;margin-top:2px}
+  .st .bar{height:2.5px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:3px;overflow:hidden}
+  .st .bar i{display:block;height:100%;border-radius:2px}
+
+  .boost{display:flex;align-items:center;gap:9px;border-radius:14px;padding:9px 11px;
+     background:linear-gradient(90deg,#FF7A18,#FF4D00);color:#160A02}
+  .boost .ring{width:26px;height:26px;border-radius:99px;background:rgba(0,0,0,.18);
+     display:grid;place-items:center;color:#fff;font-size:11px;font-weight:900}
+  .boost .t{font-size:12.5px;font-weight:900}
+  .boost .s{font-size:9px;font-weight:700;opacity:.72;margin-top:1px}
+  .boost .arr{margin-left:auto;font-weight:800;font-size:15px;opacity:.85}
+
+  .body{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;align-items:center;gap:9px;border:1px solid #20202b;border-radius:10px;
+       background:#101017;padding:9px 10px}
+  .row .n{font-size:10.5px;font-weight:700}
+  .row .d{font-size:8.5px;color:#8e8e9c;margin-top:1px}
+  .sw{margin-left:auto;width:26px;height:15px;border-radius:99px;background:#FF7A18;position:relative;flex:0 0 auto}
+  .sw i{position:absolute;top:2px;left:13px;width:11px;height:11px;border-radius:99px;background:#fff}
+  .sw.off{background:#2a2a36}
+  .sw.off i{left:2px;background:#8e8e9c}
+  .note{color:#8a8a97;font-size:11.5px;line-height:1.7;margin-top:12px;max-width:900px}
+  .note b{color:#e7e7f0}
+  code{font:600 11px ui-monospace,monospace;color:#FFB27A}
+</style>
+</head>
+<body>
+<h1>v1.5.1 — پنل درون‌بازی، همان‌طور که در APK ساخته می‌شود</h1>
+<p class="lead">این دقیقاً چیدمان Compose در <code>InGameMenuPopup.kt</code> است: بدون ریل کنار، تَب‌ها
+چیپ شده‌اند، پنل به لبه‌ی چپ چسبیده، نوار آماری و Boost بالای محتوا.</p>
+
+<div class="frame">
+  <div class="game">
+    <div class="spark" style="left:52%;top:30%"></div>
+    <div class="spark" style="left:74%;top:62%"></div>
+    <div class="spark" style="left:88%;top:38%"></div>
+    <div class="hp">HP 941<br>MP 104</div>
+  </div>
+  <div class="pill"><i></i><b>60</b>&nbsp;FPS</div>
+
+  <div class="panel">
+    <div class="hdr">
+      <div class="logo">RF</div>
+      <div>
+        <div class="gn">Lost_Lagoon</div>
+        <div class="ge">RPG MAKER MZ · WEBRUNTIME</div>
+      </div>
+      <div class="x">✕</div>
+    </div>
+
+    <div class="chips">
+      <div class="chip on">Controls</div>
+      <div class="chip">Cheat</div>
+      <div class="chip">Frame Gen</div>
+      <div class="chip">Settings</div>
+      <div class="chip acc">Keyboard</div>
+      <div class="chip">Hide HUD</div>
+      <div class="chip dgr">Exit</div>
+    </div>
+
+    <div class="stats">
+      <div class="st"><div class="k">FPS</div><div class="v">60</div>
+        <div class="bar"><i style="width:100%;background:#34D399"></i></div></div>
+      <div class="st"><div class="k">CPU</div><div class="v">38%</div>
+        <div class="bar"><i style="width:38%;background:#FFB000"></i></div></div>
+      <div class="st"><div class="k">MEM</div><div class="v">412</div>
+        <div class="bar"><i style="width:26%;background:#60A5FA"></i></div></div>
+      <div class="st"><div class="k">TEMP</div><div class="v">41°</div>
+        <div class="bar"><i style="width:46%;background:#FFB000"></i></div></div>
+    </div>
+
+    <div class="boost">
+      <div class="ring">▲</div>
+      <div>
+        <div class="t">Boost</div>
+        <div class="s">Free memory · 412 MB in use</div>
+      </div>
+      <div class="arr">›</div>
+    </div>
+
+    <div class="body">
+      <div class="row"><div><div class="n">Virtual controller mapping</div>
+        <div class="d">On-screen touch gamepad overlay</div></div><div class="sw"><i></i></div></div>
+      <div class="row"><div><div class="n">Mapping scheme</div>
+        <div class="d">Customize layout</div></div><div style="margin-left:auto;color:#8e8e9c">›</div></div>
+      <div class="row"><div><div class="n">Strict mode</div>
+        <div class="d">Off — transparent/silent substitutes hide real errors</div></div>
+        <div class="sw off"><i></i></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+<b>چه چیزی عوض شد نسبت به v1.5.0:</b> ریل ناوبری <b>حذف</b> شد (تبرها چیپ شدند)، پنل از ۵۸٪ به ۴۶٪ و
+از «شناور وسط» به «چسبیده به لبه‌ی چپ» رفت، در ۱۹۰ میلی‌ثانیه سُر می‌خورد، هدر با تایل گرادیانی و
+نشان موتور آمد، نوار FPS/CPU/MEM/TEMP و ردیف نارنجی <b>Boost</b> اضافه شد —
+Boost واقعاً <code>trimOwnMemory()</code> را صدا می‌زند و همان جمله («Released 37 MB…») در نوار
+بازخورد نشان داده می‌شود؛ هیچ عددی ساختگی نیست.
+</div>
+</body>
+</html>
