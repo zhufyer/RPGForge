@@ -68,7 +68,10 @@ jobs:
           path: |
             ~/.cache/scons
             /tmp/godot-build
-          key: godot46-${{ env.GODOT46_VERSION }}-${{ hashFiles('.github/workflows/build-apk.yml') }}
+          # Key on the *engine* only. Hashing this workflow file meant every unrelated
+          # tweak (a version bump, a comment) cold-compiled the whole template: 4+ hours
+          # instead of a 2 minute cached build.
+          key: godot46-${{ env.GODOT46_VERSION }}-scons-v7-swappy-no
 
       - name: Compile template with disable_path_overrides=no
         run: |
