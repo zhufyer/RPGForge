@@ -11,11 +11,11 @@ import java.nio.ByteOrder
  * 100% intact with zero copying), or unpacked `project.godot` directory.
  */
 object BundleCompat {
-    /** Engine version bundled in this module (kept in sync with libs/godot4.aar). */
-    const val ENGINE_LABEL = "4.5.2"
+    /** Engine version bundled in this module (set at build time from -PgodotEngineLabel). */
+    val ENGINE_LABEL: String = BuildConfig.GODOT_ENGINE_LABEL
 
-    /** Highest Godot 4 minor whose packs this runtime can load. */
-    const val MAX_MINOR = 5
+    /** Highest Godot 4 minor whose packs this runtime can load (-PgodotMaxMinor). */
+    val MAX_MINOR: Int = BuildConfig.GODOT_MAX_MINOR
 }
 
 object GodotPackExtractor {

@@ -390,7 +390,7 @@ class Godot4RuntimeActivity : GodotActivity() {
             hostContainer = root,
             callbacks = NativeDrawerCallbacks(
                 gameTitle = gameTitle,
-                engineLabel = "Godot 4.5.2 ($preferredRenderer)",
+                engineLabel = "Godot ${BundleCompat.ENGINE_LABEL} ($preferredRenderer)",
                 moduleVersion = moduleVersion,
                 gameDir = gameDir,
                 quickBarVisible = { quickBarView?.visibility == View.VISIBLE },

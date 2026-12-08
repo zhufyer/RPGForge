@@ -87,7 +87,7 @@ enum class EngineModuleId(
         dirName = "godot4",
         targetVersion = "godot4-v1.3.1",
         displayName = "Godot 4 Engine Module",
-        engineDetail = "Godot 4.5.2 · Vulkan + GLES3 · GG + Keymap + Hide HUD",
+        engineDetail = "Godot 4 · Vulkan + GLES3 · GG + Keymap + Hide HUD",
         archiveFile = "RPGForge-Godot4-v1.3.1.apk",
         approxSizeLabel = "52 MB",
         sentinelFile = "",

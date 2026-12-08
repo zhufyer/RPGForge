@@ -30,6 +30,14 @@ android {
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
+
+        // Which Godot 4 runtime is inside libs/godot4.aar. A custom 4.6/4.7 template
+        // built with disable_path_overrides=no is passed with
+        //   -PgodotEngineLabel=4.7.2 -PgodotMaxMinor=7
+        val engineLabel = (project.findProperty("godotEngineLabel") as String?) ?: "4.5.2"
+        val maxMinor = (project.findProperty("godotMaxMinor") as String?) ?: "5"
+        buildConfigField("String", "GODOT_ENGINE_LABEL", "\"$engineLabel\"")
+        buildConfigField("int", "GODOT_MAX_MINOR", maxMinor)
     }
 
     signingConfigs {
@@ -55,6 +63,10 @@ android {
         jniLibs {
             useLegacyPackaging = true
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

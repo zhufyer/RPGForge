@@ -29,7 +29,7 @@ concurrency:
 env:
   VERSION: 1.3.1
   VERSION_CODE: 118
-  GODOT46_VERSION: 4.6.3-stable
+  GODOT46_VERSION: 4.7.2-stable
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -69,6 +69,8 @@ jobs:
       - name: Compile template with disable_path_overrides=no
         run: |
           set -euo pipefail
+          # 4.7's Gradle build expects build-tools 36.1.0 / NDK 29.x (see app/config.gradle)
+          sdkmanager --install "build-tools;36.1.0" "ndk;29.0.14206865" >/dev/null
           mkdir -p /tmp/godot-build && cd /tmp/godot-build
           curl -fL --retry 3 -o godot.tar.xz \
             "https://github.com/godotengine/godot/releases/download/${GODOT46_VERSION}/godot-${GODOT46_VERSION%-stable}-stable.tar.xz"
@@ -170,7 +172,19 @@ jobs:
         run: gradle :app:assembleRelease -PversionCode="$VERSION_CODE" -PversionName="$VERSION" --stacktrace
 
       - name: Build Godot 4 module
-        run: gradle -p plugins/godot4-module :module:assembleRelease -PversionCode=104 -PversionName="$VERSION" --stacktrace
+        run: |
+          set -euo pipefail
+          if [ -f godot46/godot46-template.aar ]; then
+            ENGINE="${GODOT46_VERSION%-stable}"; ENGINE="${ENGINE%.*}"
+            MAXMINOR=$(echo "$ENGINE" | cut -d. -f2)
+            echo "Godot 4 module built against custom $ENGINE template (packs up to 4.$MAXMINOR)"
+            gradle -p plugins/godot4-module :module:assembleRelease \
+              -PversionCode=104 -PversionName="$VERSION" \
+              -PgodotEngineLabel="$ENGINE" -PgodotMaxMinor="$MAXMINOR" --stacktrace
+          else
+            gradle -p plugins/godot4-module :module:assembleRelease \
+              -PversionCode=104 -PversionName="$VERSION" --stacktrace
+          fi
 
       - name: Build Godot 3 module
         run: gradle -p plugins/godot3-module :module:assembleRelease -PversionCode=103 -PversionName="$VERSION" --stacktrace
