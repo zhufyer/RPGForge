@@ -405,23 +405,40 @@ object NativeMemoryScanner {
         else -> 4
     }
 
-    private fun decode(buf: ByteArray, off: Int, type: Int): Double = when (type) {
-        TYPE_BYTE -> buf[off].toDouble()
-        TYPE_WORD -> {
-            val raw = (buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8)
-            (if (raw > 0x7FFF) raw - 0x10000 else raw).toDouble()
+    private fun decode(buf: ByteArray, off: Int, type: Int): Double {
+        // Explicit temporaries instead of chained `when` branches: Kotlin 2.x reports a
+        // "Return type mismatch" on branch bodies that mix Int/Long arithmetic.
+        val b0 = (buf[off].toInt() and 0xFF)
+        val b1 = (buf[off + 1].toInt() and 0xFF)
+        return when (type) {
+            TYPE_BYTE -> b0.toDouble()
+            TYPE_WORD -> {
+                var raw: Int = b0 or (b1 shl 8)
+                if (raw > 0x7FFF) raw -= 0x10000
+                raw.toDouble()
+            }
+            TYPE_FLOAT -> {
+                val bits: Int = b0 or (b1 shl 8) or
+                    ((buf[off + 2].toInt() and 0xFF) shl 16) or
+                    ((buf[off + 3].toInt() and 0xFF) shl 24)
+                java.lang.Float.intBitsToFloat(bits).toDouble()
+            }
+            TYPE_DOUBLE, TYPE_QWORD -> {
+                var acc: Long = 0L
+                var i = 0
+                while (i < 8) {
+                    acc = acc or ((buf[off + i].toLong() and 0xFF) shl (8 * i))
+                    i++
+                }
+                if (type == TYPE_QWORD) acc.toDouble() else java.lang.Double.longBitsToDouble(acc)
+            }
+            else -> {
+                val bits: Int = b0 or (b1 shl 8) or
+                    ((buf[off + 2].toInt() and 0xFF) shl 16) or
+                    ((buf[off + 3].toInt() and 0xFF) shl 24)
+                bits.toDouble()
+            }
         }
-        TYPE_FLOAT -> java.lang.Float.intBitsToFloat(
-            (buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8) or
-                ((buf[off + 2].toInt() and 0xFF) shl 16) or ((buf[off + 3].toInt() and 0xFF) shl 24)
-        ).toDouble()
-        TYPE_DOUBLE -> java.lang.Double.longBitsToDouble(
-            (0 until 8).fold(0L) { acc, i -> acc or ((buf[off + i].toLong() and 0xFF) shl (8 * i)) }
-        )
-        TYPE_QWORD -> (0 until 8).fold(0L) { acc, i -> acc or ((buf[off + i].toLong() and 0xFF) shl (8 * i)) }
-            .toDouble()
-        else -> (buf[off].toInt() and 0xFF) or ((buf[off + 1].toInt() and 0xFF) shl 8) or
-            ((buf[off + 2].toInt() and 0xFF) shl 16) or ((buf[off + 3].toInt() and 0xFF) shl 24)
     }
 
     private fun matches(v: Double, type: Int, cond: Int, a: Double, b: Double): Boolean = when (cond) {
