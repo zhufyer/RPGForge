@@ -3,12 +3,15 @@ import java.util.Properties
 
 // Project-bundled signing key (signing/keystore.properties). Every release must use
 // the same key so users can update in place.
+// This module is its own Gradle build (rootProject = plugins/<name>-module), so the
+// signing material lives two levels up, in the repository root.
+val repoRoot: File = rootProject.projectDir.parentFile?.parentFile ?: rootProject.projectDir
 val signingProps = Properties().apply {
-    val f = rootProject.file("signing/keystore.properties")
+    val f = File(repoRoot, "signing/keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 val signingStoreFile = signingProps.getProperty("storeFile")
-    ?.let { rootProject.file(it) }
+    ?.let { File(repoRoot, it) }
     ?.takeIf { it.exists() }
 
 // Fail loudly instead of shipping an unsigned release APK (that is what happened in
