@@ -22,6 +22,10 @@ on:
         type: boolean
         default: true
 
+# needed for `gh release create/upload` in the publish step
+permissions:
+  contents: write
+
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
