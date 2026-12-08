@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.rpgforge.app.ui.theme.ForgeBevelBorderBrush
 import com.rpgforge.app.ui.theme.ForgeButtonShape
 import com.rpgforge.app.ui.theme.ForgeCardShape
@@ -139,6 +140,8 @@ fun InGameMenuPopup(
     onToggleTouchControls: (Boolean) -> Unit,
     onToggleVisualKeyboard: (Boolean) -> Unit = {},
     compatOptions: com.rpgforge.app.engine.web.WebCompatOptions? = null,
+    /** Live device telemetry for the Game-Turbo header; null hides the strip. */
+    telemetry: com.rpgforge.app.engine.shared.PerformanceMonitor.Snapshot? = null,
     onUpdateCompatOptions: ((com.rpgforge.app.engine.web.WebCompatOptions) -> Unit)? = null,
     onOpenRemapEditor: () -> Unit = {},
     onHideHud: (() -> Unit)? = null,
@@ -211,25 +214,26 @@ fun InGameMenuPopup(
                 .padding(14.dp),
             contentAlignment = Alignment.TopStart
         ) {
-            // Floating rounded glassmorphic panel docked right
+            // Game Turbo shell: narrower panel docked to the LEFT edge (where the drag
+            // handle is), slimmer rail, telemetry on top. Box is already TopStart.
             Row(
                 modifier = Modifier
-                    .fillMaxHeight(0.94f)
-                    .fillMaxWidth(0.68f)
-                    .widthIn(min = 360.dp, max = 520.dp)
-                    .clip(ForgeDialogShape)
+                    .fillMaxHeight(0.96f)
+                    .fillMaxWidth(0.58f)
+                    .widthIn(min = 330.dp, max = 440.dp)
+                    .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
                     .background(GlassSurface)
-                    .border(1.dp, ForgeBevelBorderBrush, ForgeDialogShape)
+                    .border(1.dp, ForgeBevelBorderBrush, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
                     .clickable(enabled = false) {}
             ) {
-                // Left Navigation Rail
+                // Compact rail (Game Turbo uses icons + tiny labels)
                 Column(
                     modifier = Modifier
-                        .width(150.dp)
+                        .width(118.dp)
                         .fillMaxHeight()
                         .background(GlassRail)
-                        .padding(horizontal = 10.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     DrawerTab.entries.forEach { tab ->
                         val selected = activeTab == tab
@@ -345,7 +349,31 @@ fun InGameMenuPopup(
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
+
+                    // ---- live telemetry strip (Game Turbo header): FPS / CPU / MEM / TEMP ----
+                    if (telemetry != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            TurboStat("FPS", telemetry.fps.takeIf { it > 0 }?.toString() ?: "—",
+                                Modifier.weight(1f), (telemetry.fps / 60f).coerceIn(0f, 1f), Color(0xFF34D399))
+                            TurboStat("CPU",
+                                if (telemetry.cpuPercent < 0) "—" else "${telemetry.cpuPercent}%",
+                                Modifier.weight(1f), telemetry.cpuFraction.coerceAtLeast(0f), Color(0xFFFFB000))
+                            TurboStat("MEM", if (telemetry.memUsedMb > 0) "${telemetry.memUsedMb}" else "—",
+                                Modifier.weight(1f),
+                                if (telemetry.memTotalMb > 0) telemetry.memUsedMb.toFloat() / telemetry.memTotalMb else 0f,
+                                Color(0xFF60A5FA))
+                            TurboStat("TEMP",
+                                if (telemetry.tempAvailable) "${telemetry.batteryTempC.toInt()}°" else "—",
+                                Modifier.weight(1f),
+                                if (telemetry.tempAvailable) ((telemetry.batteryTempC - 25f) / 35f).coerceIn(0f, 1f) else 0f,
+                                if (telemetry.tempAvailable && telemetry.batteryTempC >= 45f) Color(0xFFFF6A5A) else Color(0xFFFFB000))
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
 
                     // Scrollable Tab Body
                     Column(
@@ -1191,6 +1219,59 @@ fun InGameMenuPopup(
             },
             onDismiss = { showExitModal = false }
         )
+    }
+}
+
+/**
+ * One telemetry cell of the Game-Turbo header: label, big value, thin load bar.
+ * Values are always measured (PerformanceMonitor); "—" is used when the platform
+ * does not expose a number, never a plausible-looking fake.
+ */
+@Composable
+private fun TurboStat(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    fraction: Float,
+    barColor: Color
+) {
+    Column(
+        modifier = modifier
+            .clip(ForgeChipShape)
+            .background(Color.White.copy(alpha = 0.055f))
+            .border(1.dp, Color.White.copy(alpha = 0.06f), ForgeChipShape)
+            .padding(horizontal = 7.dp, vertical = 6.dp)
+    ) {
+        Text(
+            label,
+            color = GlassTextMuted,
+            fontSize = 7.5.sp,
+            letterSpacing = 0.7.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            value,
+            color = GlassTextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 3.dp)
+                .height(2.5.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color.White.copy(alpha = 0.1f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(barColor)
+            )
+        }
     }
 }
 

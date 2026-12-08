@@ -56,6 +56,7 @@ import com.rpgforge.app.core.storage.SettingsStore
 import com.rpgforge.app.engine.shared.FrameGenEngine
 import com.rpgforge.app.engine.shared.FrameGenMode
 import com.rpgforge.app.engine.shared.FrameGenStats
+import com.rpgforge.app.engine.shared.PerformanceMonitor
 import com.rpgforge.app.ui.ingame.CustomizableGamepadOverlay
 import com.rpgforge.app.ui.ingame.ExitGameConfirmDialog
 import com.rpgforge.app.ui.ingame.FloatingGamepadButton
@@ -490,6 +491,7 @@ class WebRuntimeActivity : ComponentActivity() {
                             if (menuOpen) {
                                 InGameMenuPopup(
                                     gameTitle = gameTitle,
+                                    telemetry = telemetry,
                                     engineLabel = "$engineLabel · WebRuntime",
                                     controller = controller,
                                     rotationMode = rotationMode,
@@ -570,6 +572,15 @@ class WebRuntimeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         enableImmersiveMode()
+        if (perfMonitor == null) {
+            perfMonitor = PerformanceMonitor(this).also { m ->
+                // FPS from the frame-gen telemetry the runtime already publishes
+                m.fpsProvider = { liveFgStats.outputFps.takeIf { it > 0 } ?: liveFgStats.baseFps }
+                m.start()
+            }
+            uiHandler.removeCallbacks(telemetryTicker)
+            uiHandler.postDelayed(telemetryTicker, 900L)
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -695,7 +706,17 @@ class WebRuntimeActivity : ComponentActivity() {
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 
+    private val telemetryTicker = object : Runnable {
+        override fun run() {
+            perfMonitor?.let { telemetry = it.last }
+            uiHandler.postDelayed(this, 900L)
+        }
+    }
+
     override fun onDestroy() {
+        uiHandler.removeCallbacks(telemetryTicker)
+        perfMonitor?.stop()
+        perfMonitor = null
         webView?.destroy()
         super.onDestroy()
     }
