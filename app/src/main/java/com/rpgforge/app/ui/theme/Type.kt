@@ -22,18 +22,20 @@ val PlusJakartaSansFamily = FontFamily(
 )
 
 /**
- * UI family with a glyph fallback.
+ * Family for text that may contain non-Latin characters (game titles, save names, CJK or
+ * Persian strings copied out of a game).
  *
- * Plus Jakarta Sans only covers Latin (its cmap stops around U+2B10), so Japanese/Chinese/
- * Korean or Persian text drawn with it shows as tofu (□□□) — that is why a game title such
- * as "Lost_Lagoon" and CJK save names looked broken in the drawer.
+ * Plus Jakarta Sans only covers Latin — its cmap ends around U+2B10 — so those strings used
+ * to render as tofu (□□□) even though the toast around them looked fine. Compose cannot
+ * stack two font *families* in one FontList (FontFamily's constructor is protected and the
+ * '+' operator is not public in this Compose version), so the reliable answer is the
+ * platform default family, which resolves per glyph through the system fallback chain
+ * (Noto Sans CJK / Noto Naskh on Android).
  *
- * Compose cannot put two *families* in one FontList (FontFamily's constructor is protected),
- * so the supported pattern is `FontFamily(font) + FontFamily.SansSerif`: the platform then
- * walks the list per glyph. Use [UiTextFamily] for any text that may contain non-Latin
- * characters; keep [PlusJakartaSansFamily] for pure-Latin display type.
+ * Use [UiTextFamily] for anything the *game* supplies; keep [PlusJakartaSansFamily] for
+ * app-owned Latin chrome, where the branded typeface is the point.
  */
-val UiTextFamily: FontFamily = PlusJakartaSansFamily + FontFamily.SansSerif
+val UiTextFamily: FontFamily = FontFamily.Default
 
 val JetBrainsMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
