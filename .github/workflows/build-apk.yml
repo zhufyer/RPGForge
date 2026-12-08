@@ -31,8 +31,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: 1.3.1
-  VERSION_CODE: 118
+  VERSION: 1.3.2
+  VERSION_CODE: 119
   GODOT46_VERSION: 4.7.2-stable
 
 jobs:
@@ -196,15 +196,15 @@ jobs:
             MAXMINOR=$(echo "$ENGINE" | cut -d. -f2)
             echo "Godot 4 module built against custom $ENGINE template (packs up to 4.$MAXMINOR)"
             gradle -p plugins/godot4-module :module:assembleRelease -PrequireSigning=true \
-              -PversionCode=104 -PversionName="$VERSION" \
+              -PversionCode=105 -PversionName="$VERSION" \
               -PgodotEngineLabel="$ENGINE" -PgodotMaxMinor="$MAXMINOR" --stacktrace
           else
             gradle -p plugins/godot4-module :module:assembleRelease -PrequireSigning=true \
-              -PversionCode=104 -PversionName="$VERSION" --stacktrace
+              -PversionCode=105 -PversionName="$VERSION" --stacktrace
           fi
 
       - name: Build Godot 3 module
-        run: gradle -p plugins/godot3-module :module:assembleRelease -PrequireSigning=true -PversionCode=103 -PversionName="$VERSION" --stacktrace
+        run: gradle -p plugins/godot3-module :module:assembleRelease -PrequireSigning=true -PversionCode=104 -PversionName="$VERSION" --stacktrace
 
       - name: Verify APK signatures (v1 + v2/v3)
         run: |
