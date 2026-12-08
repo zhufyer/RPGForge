@@ -498,6 +498,12 @@ class WebRuntimeActivity : ComponentActivity() {
                                 InGameMenuPopup(
                                     gameTitle = gameTitle,
                                     telemetry = telemetry,
+                                    onBoost = {
+                                        val msg = perfMonitor?.trimOwnMemory()
+                                            ?: "Boost unavailable"
+                                        telemetry = perfMonitor?.last ?: telemetry
+                                        msg
+                                    },
                                     engineLabel = "$engineLabel · WebRuntime",
                                     controller = controller,
                                     rotationMode = rotationMode,

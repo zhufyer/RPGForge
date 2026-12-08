@@ -37,20 +37,32 @@ android {
         applicationId = "com.rpgforge.module.godot4"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 108
-        versionName = (project.findProperty("versionName") as String?) ?: "1.5.0"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 109
+        versionName = (project.findProperty("versionName") as String?) ?: "1.5.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
 
-        // Which Godot 4 runtime is inside libs/godot4.aar. A custom 4.6/4.7 template
-        // built with disable_path_overrides=no is passed with
-        //   -PgodotEngineLabel=4.7.2 -PgodotMaxMinor=7
-        val engineLabel = (project.findProperty("godotEngineLabel") as String?) ?: "4.5.2"
-        val maxMinor = (project.findProperty("godotMaxMinor") as String?) ?: "5"
+        // Which Godot 4 runtime is inside libs/godot4.aar.
+        //
+        // Two very different runtimes can end up there:
+        //   * the official 4.5.2 AAR — the last one whose templates still load an external
+        //     --main-pack, and it *refuses* packs newer than 4.5 (hard-coded in the engine);
+        //   * our own template built in CI with `disable_path_overrides=no`, which removes
+        //     that lock and can run any 4.x pack (currently GODOT46_VERSION in the workflow).
+        //
+        // The label used to be passed only from the workflow, so any build that did not pass
+        // it (a local build, a re-run after the artifact step failed) silently announced
+        // "4.5.2" and rejected every 4.6/4.7 pack — the "Game Not Supported" report.
+        val engineLabel = (project.findProperty("godotEngineLabel") as String?) ?: "4.7.2"
+        val maxMinor = (project.findProperty("godotMaxMinor") as String?) ?: "7"
+        // True when the template is ours (no path-override lock). Defaults to true because
+        // that is what the release pipeline ships; CI passes the real value explicitly.
+        val unrestricted = ((project.findProperty("godotUnrestricted") as String?) ?: "true").toBoolean()
         buildConfigField("String", "GODOT_ENGINE_LABEL", "\"$engineLabel\"")
         buildConfigField("int", "GODOT_MAX_MINOR", maxMinor)
+        buildConfigField("boolean", "GODOT_UNRESTRICTED", unrestricted.toString())
     }
 
     signingConfigs {

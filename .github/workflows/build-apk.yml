@@ -31,8 +31,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: 1.5.0
-  VERSION_CODE: 122
+  VERSION: 1.5.1
+  VERSION_CODE: 123
   GODOT46_VERSION: 4.7.2-stable
 
 jobs:
@@ -199,15 +199,20 @@ jobs:
             MAXMINOR=$(echo "$ENGINE" | cut -d. -f2)
             echo "Godot 4 module built against custom $ENGINE template (packs up to 4.$MAXMINOR)"
             gradle -p plugins/godot4-module :module:assembleRelease -PrequireSigning=true \
-              -PversionCode=108 -PversionName="$VERSION" \
-              -PgodotEngineLabel="$ENGINE" -PgodotMaxMinor="$MAXMINOR" --stacktrace
+              -PversionCode=109 -PversionName="$VERSION" \
+              -PgodotEngineLabel="$ENGINE" -PgodotMaxMinor="$MAXMINOR" -PgodotUnrestricted=true --stacktrace
           else
+            # No custom template: the official 4.5.2 AAR is used, which cannot run 4.6+ packs.
+            # This must be loud — silently shipping a downgraded engine is how a "Godot 4.7.2"
+            # module ended up announcing "4.5.2".
+            echo "::warning::custom Godot template missing — Godot 4 module falls back to the official 4.5.2 AAR (cannot load 4.6+ packs)"
             gradle -p plugins/godot4-module :module:assembleRelease -PrequireSigning=true \
-              -PversionCode=108 -PversionName="$VERSION" --stacktrace
+              -PversionCode=109 -PversionName="$VERSION" \
+              -PgodotEngineLabel="4.5.2" -PgodotMaxMinor="5" -PgodotUnrestricted=false --stacktrace
           fi
 
       - name: Build Godot 3 module
-        run: gradle -p plugins/godot3-module :module:assembleRelease -PrequireSigning=true -PversionCode=107 -PversionName="$VERSION" --stacktrace
+        run: gradle -p plugins/godot3-module :module:assembleRelease -PrequireSigning=true -PversionCode=108 -PversionName="$VERSION" --stacktrace
 
       - name: Verify APK signatures (v1 + v2/v3)
         run: |

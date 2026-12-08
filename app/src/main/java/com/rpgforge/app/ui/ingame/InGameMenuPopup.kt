@@ -1,5 +1,11 @@
 package com.rpgforge.app.ui.ingame
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,6 +118,14 @@ private enum class CheatSubTab(val label: String) {
 
 private val GlassSurface = Color(0xF50A0A0F)
 private val GlassRail = Color(0xFF0E0E15)
+
+// Game-Turbo palette (Xiaomi): near-black glass, one orange accent, colour-coded telemetry.
+private val TurboSurface = Color(0xF7141419)
+private val TurboAccent = Color(0xFFFF7A18)
+private val TurboGreen = Color(0xFF34D399)
+private val TurboAmber = Color(0xFFFFB000)
+private val TurboRed = Color(0xFFFF6A5A)
+private val TurboBlue = Color(0xFF60A5FA)
 private val GlassCard = Color(0xFF14141C)
 private val GlassActivePill = Color(0xFF22222E)
 private val GlassBorder = Color(0xFF2C2C3A)
@@ -142,6 +156,8 @@ fun InGameMenuPopup(
     compatOptions: com.rpgforge.app.engine.web.WebCompatOptions? = null,
     /** Live device telemetry for the Game-Turbo header; null hides the strip. */
     telemetry: com.rpgforge.app.engine.shared.PerformanceMonitor.Snapshot? = null,
+    /** Called by the Boost tile; returns the sentence shown in the feedback strip. */
+    onBoost: () -> String = { "Boost is not available in this engine" },
     onUpdateCompatOptions: ((com.rpgforge.app.engine.web.WebCompatOptions) -> Unit)? = null,
     onOpenRemapEditor: () -> Unit = {},
     onHideHud: (() -> Unit)? = null,
@@ -214,129 +230,139 @@ fun InGameMenuPopup(
                 .padding(14.dp),
             contentAlignment = Alignment.TopStart
         ) {
-            // Game Turbo shell: narrower panel docked to the LEFT edge (where the drag
-            // handle is), slimmer rail, telemetry on top. Box is already TopStart.
+            // ---- Game Turbo shell ----
+            // The panel is flush with the LEFT screen edge and slides in like Game Turbo's
+            // overlay: no navigation rail at all (that was the "nothing changed" complaint),
+            // rounded only on the right, and the tabs live in the header as segmented chips.
+            val slide = remember { Animatable(1f) }
+            LaunchedEffect(Unit) { slide.animateTo(0f, tween(190, easing = FastOutSlowInEasing)) }
+
             Row(
                 modifier = Modifier
-                    .fillMaxHeight(0.96f)
-                    .fillMaxWidth(0.58f)
-                    .widthIn(min = 330.dp, max = 440.dp)
-                    .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
-                    .background(GlassSurface)
-                    .border(1.dp, ForgeBevelBorderBrush, RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.46f)
+                    .widthIn(min = 320.dp, max = 460.dp)
+                    .offset { IntOffset((slide.value * 420).toInt(), 0) }
+                    .clip(RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp))
+                    .background(TurboSurface)
+                    .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp))
                     .clickable(enabled = false) {}
             ) {
-                // Compact rail (Game Turbo uses icons + tiny labels)
-                Column(
-                    modifier = Modifier
-                        .width(118.dp)
-                        .fillMaxHeight()
-                        .background(GlassRail)
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    DrawerTab.entries.forEach { tab ->
-                        val selected = activeTab == tab
-                        RailItemRow(
-                            icon = tab.icon,
-                            label = tab.label,
-                            selected = selected,
-                            onClick = {
-                                feedbackToast = null
-                                activeTab = tab
-                            }
-                        )
-                    }
-
-                    RailItemRow(
-                        icon = Icons.Rounded.Keyboard,
-                        label = "Keyboard",
-                        selected = visualKeyboardVisible,
-                        onClick = {
-                            onToggleVisualKeyboard(!visualKeyboardVisible)
-                            onDismiss()
-                        }
-                    )
-
-                    if (onHideHud != null) {
-                        RailItemRow(
-                            icon = Icons.Rounded.VisibilityOff,
-                            label = "Hide HUD",
-                            selected = false,
-                            onClick = {
-                                onHideHud()
-                                onDismiss()
-                            }
-                        )
-                    }
-
-                    Spacer(Modifier.weight(1f))
-                    HorizontalDivider(color = GlassBorder, thickness = 1.dp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-
-                    RailItemRow(
-                        icon = Icons.AutoMirrored.Rounded.ExitToApp,
-                        label = "Exit",
-                        selected = false,
-                        tintOverride = Color(0xFFD0D0DC),
-                        onClick = { showExitModal = true }
-                    )
-                }
-
-                // Right Detail Pane
+                // ---- panel body (fills the whole panel: the rail is gone) ----
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
-                    // Header row
+                    // ---- Game Turbo header: identity left, close right ----
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(TurboAccent, Color(0xFFFF4D00))
+                                )),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("RF", color = Color(0xFF160A02), fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        }
+                        Spacer(Modifier.width(9.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = activeTab.label,
+                                text = gameTitle,
                                 color = GlassTextPrimary,
-                                fontSize = 18.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 fontFamily = com.rpgforge.app.ui.theme.UiTextFamily
                             )
                             Text(
-                                text = "$gameTitle  ·  $engineLabel",
+                                text = engineLabel.uppercase(),
                                 color = GlassTextMuted,
-                                fontSize = 11.sp,
+                                fontSize = 9.sp,
+                                letterSpacing = 0.7.sp,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                // game titles/save names can be CJK or Persian
                                 fontFamily = com.rpgforge.app.ui.theme.UiTextFamily
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (activeTab == DrawerTab.CHEATS) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(ForgeChipShape)
-                                        .background(GlassCard)
-                                        .clickable { refreshSnapshot("Live data refreshed") },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, "Refresh", tint = GlassCyan, modifier = Modifier.size(16.dp))
-                                }
-                            }
+                        if (activeTab == DrawerTab.CHEATS) {
                             Box(
                                 modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(ForgeChipShape)
-                                    .background(GlassCard)
-                                    .clickable(onClick = onDismiss),
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .clickable { refreshSnapshot("Live data refreshed") },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.Close, "Close", tint = GlassTextMuted, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Refresh, "Refresh", tint = GlassCyan, modifier = Modifier.size(14.dp))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .clickable(onClick = onDismiss),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Close, "Close", tint = GlassTextMuted, modifier = Modifier.size(15.dp))
+                        }
+                    }
+
+                    Spacer(Modifier.height(9.dp))
+
+                    // ---- tab chips (the rail became a horizontal segmented row) ----
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        DrawerTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (selected) Color.White else Color.White.copy(alpha = 0.07f))
+                                    .clickable {
+                                        feedbackToast = null
+                                        activeTab = tab
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    tab.label,
+                                    color = if (selected) Color(0xFF0A0A10) else GlassTextMuted,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
+                        // action chips that used to be rail rows
+                        TurboActionChip(
+                            label = "Keyboard",
+                            active = visualKeyboardVisible,
+                            onClick = { onToggleVisualKeyboard(!visualKeyboardVisible) }
+                        )
+                        if (onHideHud != null) {
+                            TurboActionChip(label = "Hide HUD", active = false) {
+                                onHideHud()
+                                onDismiss()
+                            }
+                        }
+                        TurboActionChip(
+                            label = "Exit",
+                            active = false,
+                            danger = true,
+                            onClick = { showExitModal = true }
+                        )
                     }
 
                     feedbackToast?.let { msg ->
@@ -361,22 +387,60 @@ fun InGameMenuPopup(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             TurboStat("FPS", telemetry.fps.takeIf { it > 0 }?.toString() ?: "—",
-                                Modifier.weight(1f), (telemetry.fps / 60f).coerceIn(0f, 1f), Color(0xFF34D399))
+                                Modifier.weight(1f), (telemetry.fps / 60f).coerceIn(0f, 1f), TurboGreen)
                             TurboStat("CPU",
                                 if (telemetry.cpuPercent < 0) "—" else "${telemetry.cpuPercent}%",
-                                Modifier.weight(1f), telemetry.cpuFraction.coerceAtLeast(0f), Color(0xFFFFB000))
+                                Modifier.weight(1f), telemetry.cpuFraction.coerceAtLeast(0f), TurboAmber)
                             TurboStat("MEM", if (telemetry.memUsedMb > 0) "${telemetry.memUsedMb}" else "—",
                                 Modifier.weight(1f),
                                 if (telemetry.memTotalMb > 0) telemetry.memUsedMb.toFloat() / telemetry.memTotalMb else 0f,
-                                Color(0xFF60A5FA))
+                                TurboBlue)
                             TurboStat("TEMP",
                                 if (telemetry.tempAvailable) "${telemetry.batteryTempC.toInt()}°" else "—",
                                 Modifier.weight(1f),
                                 if (telemetry.tempAvailable) ((telemetry.batteryTempC - 25f) / 35f).coerceIn(0f, 1f) else 0f,
-                                if (telemetry.tempAvailable && telemetry.batteryTempC >= 45f) Color(0xFFFF6A5A) else Color(0xFFFFB000))
+                                if (telemetry.tempAvailable && telemetry.batteryTempC >= 45f) TurboRed else TurboAmber)
                         }
                         Spacer(Modifier.height(10.dp))
                     }
+
+                    // ---- Boost row: the one Game-Turbo element users recognise ----
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(TurboAccent, Color(0xFFFF4D00))))
+                            .clickable {
+                                feedbackToast = onBoost()
+                            }
+                            .padding(horizontal = 11.dp, vertical = 9.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("▲", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            }
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Boost", color = Color(0xFF160A02), fontSize = 12.5.sp, fontWeight = FontWeight.Black)
+                                Text(
+                                    telemetry?.let { "Free memory · ${it.memUsedMb} MB in use" }
+                                        ?: "Trim caches and free memory",
+                                    color = Color(0xFF160A02).copy(alpha = 0.72f),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Text("›", color = Color(0xFF160A02), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
 
                     // Scrollable Tab Body
                     Column(
@@ -1230,6 +1294,35 @@ fun InGameMenuPopup(
  * Values are always measured (PerformanceMonitor); "—" is used when the platform
  * does not expose a number, never a plausible-looking fake.
  */
+/** Small pill used for the action chips in the Game-Turbo tab row. */
+@Composable
+private fun TurboActionChip(
+    label: String,
+    active: Boolean,
+    danger: Boolean = false,
+    onClick: () -> Unit
+) {
+    val bg = when {
+        danger -> TurboRed.copy(alpha = 0.14f)
+        active -> TurboAccent
+        else -> Color.White.copy(alpha = 0.07f)
+    }
+    val fg = when {
+        danger -> TurboRed
+        active -> Color(0xFF160A02)
+        else -> GlassTextMuted
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 6.dp)
+    ) {
+        Text(label, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 @Composable
 private fun TurboStat(
     label: String,

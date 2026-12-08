@@ -16,6 +16,13 @@ object BundleCompat {
 
     /** Highest Godot 4 minor whose packs this runtime can load (-PgodotMaxMinor). */
     val MAX_MINOR: Int = BuildConfig.GODOT_MAX_MINOR
+
+    /**
+     * True when the embedded runtime is our own template built with
+     * `disable_path_overrides=no`, i.e. the 4.6+ "external --main-pack" lock was compiled
+     * out. Then a 4.7 pack runs fine and refusing it would be a false negative.
+     */
+    val UNRESTRICTED: Boolean = BuildConfig.GODOT_UNRESTRICTED
 }
 
 object GodotPackExtractor {
@@ -131,18 +138,59 @@ object GodotPackExtractor {
                 reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch} (pack v${meta.formatVersion}). Please run it with the RPGForge Godot 3 module."
             )
         }
-        // This module embeds Godot 4.5.2, the newest official Android runtime that still
-        // accepts an external --main-pack (4.6+ templates abort in Main::setup()).
-        if (meta.major > 4 || (meta.major == 4 && meta.minor > BundleCompat.MAX_MINOR)) {
-            return LaunchTarget.Error(
-                title = "Godot ${meta.major}.${meta.minor} Game Not Supported",
-                reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch}, " +
-                    "but this module embeds the Godot ${BundleCompat.ENGINE_LABEL} runtime.\n\n" +
-                    "Godot 4.6+ export templates refuse to load an external .pck on Android, " +
-                    "so such games have to be exported as an APK instead."
-            )
+        // Version gate.
+        //
+        // With the OFFICIAL 4.5.2 AAR the engine itself aborts on a newer pack, and the
+        // 4.6+ stock templates refuse an external --main-pack outright, so refusing early
+        // with an explanation is the honest answer.
+        //
+        // With OUR template (UNRESTRICTED) there is no such lock: 4.6.x and 4.7.x packs
+        // load, so the gate must not invent a limit. Anything the runtime turns out not to
+        // understand will surface as the engine's own error, which is more useful than a
+        // dialog that blocks a game which would have run.
+        val overLimit = isOverLimit(meta.major, meta.minor, BundleCompat.MAX_MINOR)
+        if (overLimit) {
+            // Kept for both branches: on an unrestricted build it is logged instead of shown.
+            val reason = if (BundleCompat.UNRESTRICTED) {
+                "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch} " +
+                    "and this module embeds ${BundleCompat.ENGINE_LABEL} (custom template, " +
+                    "external packs allowed up to 4.${BundleCompat.MAX_MINOR}).\n\n" +
+                    "The runtime will try to load it, but a pack from a newer engine can fail " +
+                    "inside Godot itself."
+            } else {
+                "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch}, " +
+                    "but this module embeds the official Godot ${BundleCompat.ENGINE_LABEL} runtime, " +
+                    "which refuses packs newer than 4.${BundleCompat.MAX_MINOR}.\n\n" +
+                    "Install the RPGForge Godot 4 module built from the custom template, or ask " +
+                    "the developer to export the game as an APK."
+            }
+            if (BundleCompat.UNRESTRICTED) {
+                // Try it. The engine gets the final word.
+                android.util.Log.w(
+                    "RPGForgeGodot4",
+                    "pack ${meta.major}.${meta.minor}.${meta.patch} on runtime " +
+                        "${BundleCompat.ENGINE_LABEL}: $reason"
+                )
+            } else {
+                return LaunchTarget.Error(
+                    title = "Godot ${meta.major}.${meta.minor} Game Not Supported",
+                    reason = reason
+                )
+            }
         }
         return LaunchTarget.MainPack(file.absolutePath, meta)
+    }
+
+    /**
+     * Pure version gate, kept separate so it can be reasoned about (and unit tested) without
+     * Android. A pack is "over limit" only when its engine is newer than the runtime can be
+     * expected to load: anything in 4.x up to [maxMinor]. 3.x is handled earlier as a
+     * Godot 3 game, so it is never "over limit" here.
+     */
+    fun isOverLimit(packMajor: Int, packMinor: Int, maxMinor: Int): Boolean {
+        if (packMajor > 4) return true
+        if (packMajor == 4) return packMinor > maxMinor
+        return false
     }
 
     fun inspectPackFile(file: File): PackMeta? {

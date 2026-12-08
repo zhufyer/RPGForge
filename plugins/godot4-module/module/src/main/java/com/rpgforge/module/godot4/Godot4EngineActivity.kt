@@ -42,6 +42,18 @@ class Godot4EngineActivity : Activity() {
             return
         }
 
+        // Say out loud which runtime this APK really embeds, once per launch, in the log and
+        // (when the pack is newer than the gate) in the refusal dialog. Two builds with the
+        // same versionName can carry 4.5.2 or a custom 4.7 template; without this line a
+        // "wrong engine version" report is impossible to diagnose from a screenshot.
+        android.util.Log.i(
+            "RPGForgeGodot4",
+            "module v" + com.rpgforge.module.godot4.BuildConfig.VERSION_NAME +
+                " · engine " + BundleCompat.ENGINE_LABEL +
+                " · max pack 4." + BundleCompat.MAX_MINOR +
+                " · unrestricted=" + BundleCompat.UNRESTRICTED
+        )
+
         val gameTitle = intent.getStringExtra("rf_game_title")?.takeIf { it.isNotBlank() } ?: "Godot 4 Game"
         val gameDir = intent.getStringExtra("rf_game_dir").orEmpty()
         val entryFile = intent.getStringExtra("rf_entry_file").orEmpty()
