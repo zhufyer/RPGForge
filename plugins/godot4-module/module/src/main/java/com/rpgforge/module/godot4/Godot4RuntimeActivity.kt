@@ -196,7 +196,7 @@ class Godot4RuntimeActivity : GodotActivity() {
             hostContainer = root,
             bridge = object : NativeGgEngineBridge {
                 override val gameTitle: String get() = this@Godot4RuntimeActivity.gameTitle
-                override val engineLabel: String get() = "Godot 4.7.2 ($preferredRenderer)"
+                override val engineLabel: String get() = "Godot 4.5.2 ($preferredRenderer)"
                 override fun setSpeed(multiplier: Float) {
                     Toast.makeText(this@Godot4RuntimeActivity, "Speedhack: ${multiplier}× (apply via Cheat Config if engine locks delta)", Toast.LENGTH_SHORT).show()
                 }
@@ -390,7 +390,7 @@ class Godot4RuntimeActivity : GodotActivity() {
             hostContainer = root,
             callbacks = NativeDrawerCallbacks(
                 gameTitle = gameTitle,
-                engineLabel = "Godot 4.7.2 ($preferredRenderer)",
+                engineLabel = "Godot 4.5.2 ($preferredRenderer)",
                 moduleVersion = moduleVersion,
                 gameDir = gameDir,
                 quickBarVisible = { quickBarView?.visibility == View.VISIBLE },

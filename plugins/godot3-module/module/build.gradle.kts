@@ -1,3 +1,16 @@
+import java.io.File
+import java.util.Properties
+
+// Project-bundled signing key (signing/keystore.properties). Every release must use
+// the same key so users can update in place.
+val signingProps = Properties().apply {
+    val f = rootProject.file("signing/keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val signingStoreFile = signingProps.getProperty("storeFile")
+    ?.let { rootProject.file(it) }
+    ?.takeIf { it.exists() }
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,16 +24,28 @@ android {
         applicationId = "com.rpgforge.module.godot3"
         minSdk = 26
         targetSdk = 35
-        versionCode = 102
-        versionName = "1.3.0"
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 103
+        versionName = (project.findProperty("versionName") as String?) ?: "1.3.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
+    signingConfigs {
+        create("rpgforge") {
+            if (signingStoreFile != null) {
+                storeFile = signingStoreFile
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (signingStoreFile != null) signingConfig = signingConfigs.getByName("rpgforge")
             isMinifyEnabled = false
             isShrinkResources = false
         }

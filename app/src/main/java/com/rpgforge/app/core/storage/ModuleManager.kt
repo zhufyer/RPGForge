@@ -85,32 +85,32 @@ enum class EngineModuleId(
     GODOT_4(
         id = "godot4",
         dirName = "godot4",
-        targetVersion = "godot4-v1.3.0",
+        targetVersion = "godot4-v1.3.1",
         displayName = "Godot 4 Engine Module",
-        engineDetail = "Godot 4.7.2 · Vulkan + GLES3 · GG + Keymap + Hide HUD",
-        archiveFile = "RPGForge-Godot4-v1.3.0.apk",
+        engineDetail = "Godot 4.5.2 · Vulkan + GLES3 · GG + Keymap + Hide HUD",
+        archiveFile = "RPGForge-Godot4-v1.3.1.apk",
         approxSizeLabel = "52 MB",
         sentinelFile = "",
-        expectedSha256 = "c09be1bb6b3b845b50eb4a58dc77c2371f64dca167e09778879832f50f56d3a5",
+        expectedSha256 = "e98c705530fc259ec9a212e2b6fba777f3bb178abeced6edc4c842cb25365551",
         deliveryType = ModuleDeliveryType.NATIVE_APK,
-        releaseTag = "v1.3.0",
+        releaseTag = "v1.3.1",
         companionPackageName = GodotRuntimeBridge.GODOT4_PACKAGE,
-        minCompanionVersionCode = 103L
+        minCompanionVersionCode = 104L
     ),
     GODOT_3(
         id = "godot3",
         dirName = "godot3",
-        targetVersion = "godot3-v1.3.0",
+        targetVersion = "godot3-v1.3.1",
         displayName = "Godot 3 Engine Module",
         engineDetail = "Godot 3.6.3 · GLES3 + GLES2 · GG + Keymap + Hide HUD",
-        archiveFile = "RPGForge-Godot3-v1.3.0.apk",
+        archiveFile = "RPGForge-Godot3-v1.3.1.apk",
         approxSizeLabel = "26 MB",
         sentinelFile = "",
-        expectedSha256 = "45ed087c61c362d28c906e37c481cd4b02bba305d953b6443e09528b6f62354e",
+        expectedSha256 = "cf65b918dd1de6e39c176def91c144f940cf68fceebdaf5b09f8ea2ce3630341",
         deliveryType = ModuleDeliveryType.NATIVE_APK,
-        releaseTag = "v1.3.0",
+        releaseTag = "v1.3.1",
         companionPackageName = GodotRuntimeBridge.GODOT3_PACKAGE,
-        minCompanionVersionCode = 102L
+        minCompanionVersionCode = 103L
     );
 
     val primaryDownloadUrl: String

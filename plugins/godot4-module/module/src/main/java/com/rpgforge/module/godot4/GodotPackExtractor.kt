@@ -10,6 +10,14 @@ import java.nio.ByteOrder
  * directly to Godot 4's native `PackedSourcePCK::try_open_pack` so `file_base` offsets remain
  * 100% intact with zero copying), or unpacked `project.godot` directory.
  */
+object BundleCompat {
+    /** Engine version bundled in this module (kept in sync with libs/godot4.aar). */
+    const val ENGINE_LABEL = "4.5.2"
+
+    /** Highest Godot 4 minor whose packs this runtime can load. */
+    const val MAX_MINOR = 5
+}
+
 object GodotPackExtractor {
     private val MAGIC = byteArrayOf('G'.code.toByte(), 'D'.code.toByte(), 'P'.code.toByte(), 'C'.code.toByte())
 
@@ -123,10 +131,15 @@ object GodotPackExtractor {
                 reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch} (pack v${meta.formatVersion}). Please run it with the RPGForge Godot 3 module."
             )
         }
-        if (meta.major > 4 || (meta.major == 4 && meta.minor > 7)) {
+        // This module embeds Godot 4.5.2, the newest official Android runtime that still
+        // accepts an external --main-pack (4.6+ templates abort in Main::setup()).
+        if (meta.major > 4 || (meta.major == 4 && meta.minor > BundleCompat.MAX_MINOR)) {
             return LaunchTarget.Error(
-                title = "Newer Godot Version Required",
-                reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch}, which is newer than the Godot 4.7.2 runtime in this module."
+                title = "Godot ${meta.major}.${meta.minor} Game Not Supported",
+                reason = "${file.name} was exported with Godot ${meta.major}.${meta.minor}.${meta.patch}, " +
+                    "but this module embeds the Godot ${BundleCompat.ENGINE_LABEL} runtime.\n\n" +
+                    "Godot 4.6+ export templates refuse to load an external .pck on Android, " +
+                    "so such games have to be exported as an APK instead."
             )
         }
         return LaunchTarget.MainPack(file.absolutePath, meta)

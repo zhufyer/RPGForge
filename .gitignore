@@ -17,10 +17,8 @@ local.properties
 Thumbs.db
 .cxx/
 
-# Signing keys & secrets (never commit!)
-*.jks
-*.keystore
-*.p12
+# Secrets. NOTE: the RPGForge release key in signing/ IS committed on purpose so
+# every build is signed with the same key (see signing/SIGNING.md).
 *.pem
 key.md
 .env

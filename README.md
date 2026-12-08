@@ -26,7 +26,7 @@
 | <img src="assets/icon-module-rpgmaker.svg" width="52" alt="RPG Maker" /> | **RPG Maker** | RPG Maker **2000 / 2003 / XP / VX / VX Ace / MV / MZ** + packed **Enigma Virtual Box (EVB)** & **NW.js `.exe`** auto-unpacker | In-app module |
 | <img src="assets/icon-module-renpy8.svg" width="52" alt="Ren'Py 8" /> | **Ren'Py 8** | **Ren'Py 8.5.x** visual novels (Python 3, GLES2, Live2D, `.rpa` archives) | In-app module |
 | <img src="assets/icon-module-renpy7.svg" width="52" alt="Ren'Py 7" /> | **Ren'Py 7** | **Ren'Py 7.7.x** visual novels (Python 2, GLES2, `.rpa` archives) | In-app module |
-| <img src="assets/icon-module-godot4.svg" width="52" alt="Godot 4" /> | **Godot 4** | **Godot 4.7.2** native titles (`.pck`, embedded `.exe`, `project.godot`) | Companion APK |
+| <img src="assets/icon-module-godot4.svg" width="52" alt="Godot 4" /> | **Godot 4** | **Godot 4.5.2** native titles (`.pck`, embedded `.exe`, `project.godot`) | Companion APK |
 | <img src="assets/icon-module-godot3.svg" width="52" alt="Godot 3" /> | **Godot 3** | **Godot 3.6.3** native titles (`.pck`, embedded `.exe`, `project.godot`) | Companion APK |
 
 <p align="center">
