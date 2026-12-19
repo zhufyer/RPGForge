@@ -1,0 +1,9 @@
+{
+  "name": "rpgforge-rpgmaker-regression-tests",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Deterministic regression tests for RPGForge's RPG Maker web runtime shims.",
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

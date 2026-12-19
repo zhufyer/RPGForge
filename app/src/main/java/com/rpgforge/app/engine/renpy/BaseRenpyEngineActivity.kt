@@ -96,6 +96,7 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
     @Volatile
     private var showingErrorDialog = false
     private var skipProcessKillOnDestroy = false
+    private val preLaunchRenpyLogFingerprints = mutableMapOf<String, String?>()
 
     /** Called via pyjnius from renpy_main.py when the local Python control/data bridge starts. */
     @Suppress("unused")
@@ -382,6 +383,11 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             gameDir = gameDir
         )
 
+        // Preserve but fingerprint existing game-folder diagnostics before Ren'Py starts.
+        // Games imported from JoiPlay often already have traceback.txt/log.txt from a different
+        // Python runtime; never present those stale files as the current RPGForge crash.
+        snapshotPreLaunchRenpyLogs()
+
         super.onCreate(savedInstanceState)
         applyImmersiveFullscreen()
         installRpgForgeOverlays()
@@ -449,6 +455,8 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
             .onFailure { Log.i("RPGForgeRenPy", "libLive2DCubismCore.so not loaded for ABI: ${it.message}") }
 
         nativeSetEnv("RPGFORGE_NATIVE_LIB_DIR", applicationInfo.nativeLibraryDir)
+        val expectedPythonMajor = if (getModuleSubdir() == EngineModuleId.RENPY_7.dirName) "2" else "3"
+        nativeSetEnv("RPGFORGE_EXPECTED_PY_MAJOR", expectedPythonMajor)
         nativeSetEnv("RPGFORGE_GAME_DIR", gameDir)
         nativeSetEnv("RPGFORGE_GAME_TITLE", gameTitle)
         // Every save lives in RPGForge/Saves/<Game Name>/ on the shared public root.
@@ -1641,6 +1649,18 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
     }
 
+    private fun snapshotPreLaunchRenpyLogs() {
+        preLaunchRenpyLogFingerprints.clear()
+        val candidates = mutableListOf(
+            File(gameDir, "traceback.txt"),
+            File(gameDir, "log.txt")
+        )
+        getExternalFilesDir(null)?.let { candidates += File(it, "log.txt") }
+        candidates.forEach { file ->
+            preLaunchRenpyLogFingerprints[file.absolutePath] = RenpyLogFreshness.snapshot(file)
+        }
+    }
+
     private fun checkAndReportStartupError() {
         val errFile = File(gameDir, "rpgforge_renpy_error.txt")
         val pubErr = File(getExternalFilesDir(null), "rpgforge_renpy_error.txt")
@@ -1687,6 +1707,12 @@ abstract class BaseRenpyEngineActivity : PythonSDLActivity() {
         val seenPaths = HashSet<String>()
         for (f in candidates) {
             if (!seenPaths.add(f.absolutePath)) continue
+            val isSharedLegacyLog = f.name == "traceback.txt" ||
+                (f.name == "log.txt" && (f.parentFile == File(gameDir) || f.parentFile == pubDir))
+            if (isSharedLegacyLog && !RenpyLogFreshness.changedSinceSnapshot(f, preLaunchRenpyLogFingerprints)) {
+                Log.i("RPGForgeRenPy", "Ignoring unchanged pre-launch log: ${f.absolutePath}")
+                continue
+            }
             if (f.isFile && f.length() > 0L) {
                 foundAny = true
                 sb.append("=== ${f.name} ===\n")

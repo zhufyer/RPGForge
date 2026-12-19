@@ -125,6 +125,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: tools/rpgmaker-tests/package-lock.json
+
+      - name: Run fast engine regression tests
+        run: |
+          set -euo pipefail
+          npm ci --prefix tools/rpgmaker-tests
+          node tools/rpgmaker-tests/scene_recovery.test.js
+          python3 -m py_compile app/src/main/assets/renpy_main.py
+          python3 tools/rpgmaker-tests/renpy_bootstrap_compat.py
+          python3 tools/rpgmaker-tests/godot_version_gate.py
+          python3 tools/rpgmaker-tests/verify_crypto.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -137,6 +153,9 @@ jobs:
           packages: 'platform-tools build-tools;35.0.0 platforms;android-35 ndk;27.2.12479018 cmake;3.22.1'
 
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Android unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Custom Godot 4.6 template (optional)
         id: godot46

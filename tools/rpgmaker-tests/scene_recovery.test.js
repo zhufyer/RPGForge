@@ -21,7 +21,7 @@ const { JSDOM } = require("jsdom");
 
 const BRIDGE = path.resolve(
   __dirname,
-  "../../RPGForge/app/src/main/assets/runtime/rpgforge_live_bridge.js"
+  "../../app/src/main/assets/runtime/rpgforge_live_bridge.js"
 );
 
 function makeHarness() {

@@ -11,6 +11,12 @@ import traceback
 import warnings
 
 
+# Ren'Py 7 games commonly call time.clock(). Python 3 removed it, so provide the
+# closest monotonic elapsed-time equivalent when a legacy game is routed through Py3.
+if not hasattr(time, "clock"):
+    time.clock = getattr(time, "perf_counter", time.time)
+
+
 class _TeeStream(object):
     """Forwards stdout/stderr to both the original stream and rpgforge_renpy_session.log."""
     def __init__(self, orig, log_path):
@@ -77,6 +83,21 @@ def _boot_log(msg):
                 f.flush()
         except Exception:
             pass
+
+
+def _check_expected_python_major(expected_major, actual_major=None):
+    """Fail early if an RP7/Py2 or RP8/Py3 activity loaded the wrong interpreter."""
+    expected_major = str(expected_major or "").strip()
+    if not expected_major or not expected_major.isdigit():
+        return
+    if actual_major is None:
+        actual_major = sys.version_info[0]
+    if int(expected_major) != int(actual_major):
+        raise RuntimeError(
+            "Ren'Py module/runtime mismatch: module expects Python %s, but loaded Python %s. "
+            "Reinstall the matching Ren'Py engine module/APK; game scripts were not started." %
+            (expected_major, actual_major)
+        )
 
 
 def _resolve_game_paths():
@@ -1237,6 +1258,11 @@ def main():
         renpy_base = path_to_renpy_base()
         ext_root, ext_gamedir = _resolve_game_paths()
         _boot_log("Python " + sys.version.split()[0] + " starting; renpy_base=" + renpy_base)
+        expected_major = os.environ.get("RPGFORGE_EXPECTED_PY_MAJOR", "").strip()
+        if expected_major:
+            _boot_log("Runtime check: module expects Python %s; loaded Python %s" %
+                      (expected_major, sys.version_info[0]))
+        _check_expected_python_major(expected_major)
         _boot_log("Resolved game root=" + str(ext_root) + " gamedir=" + str(ext_gamedir))
 
         if not ext_root or not ext_gamedir:
