@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -226,8 +227,7 @@ fun InGameMenuPopup(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.35f))
-                .clickable(onClick = onDismiss)
-                .padding(14.dp),
+                .clickable(onClick = onDismiss),
             contentAlignment = Alignment.TopStart
         ) {
             // ---- Game Turbo shell ----
@@ -246,7 +246,11 @@ fun InGameMenuPopup(
                     .clip(RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp))
                     .background(TurboSurface)
                     .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp))
-                    .clickable(enabled = false) {}
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {} // consume taps inside the panel so only the outside scrim dismisses it
+                    )
             ) {
                 // ---- panel body (fills the whole panel: the rail is gone) ----
                 Column(
